@@ -1,0 +1,91 @@
+---
+title: "Understanding HWP and HWPX file compatibility in HOP"
+description: "What HOP can open, edit, and save, how document data is preserved during save, and workarounds for HWPX saving, passwords, and large files."
+---
+
+HOP supports the HWP and HWPX document formats that Hangul Word Processor uses. Both formats can be opened and edited, and HWP files can be saved directly. HWPX saving is intentionally disabled in the current release while the HWPX serializer is being stabilized — if you need to save an HWPX file, open it in HOP and use **Save As** to write it as HWP.
+
+## Format support overview
+
+<CardGroup cols={2}>
+  <Card title="HWP" icon="file">
+    Open, edit, and save HWP files. Fully supported, including atomic save back to the original path with `Cmd/Ctrl+S`.
+  </Card>
+  <Card title="HWPX" icon="file">
+    Open and edit HWPX files. Saving back as HWPX is disabled until the serializer is ready. Use **Save As → HWP** as a workaround.
+  </Card>
+</CardGroup>
+
+## Document preservation policy
+
+HOP is designed around a document preservation principle: data that HOP does not fully understand is kept intact through the save cycle. In practice, this means:
+
+- Structures that HOP's parser can interpret fully are available for editing in the UI.
+- Structures that the parser recognises but does not model completely are stored in a preservation area and written back unchanged when you save.
+- Content you have not touched is never silently altered.
+
+This policy keeps your document safe even when HOP does not support every feature in the original file.
+
+<Note>
+If an edit would cause a preserved structure to be lost or corrupted, HOP will warn you before saving. No data is discarded without notification.
+</Note>
+
+## Saving HWPX files
+
+HWPX saving returns an error in the current release. This is intentional — the HWPX serializer is still being stabilized and will be enabled in a future release once it passes the full roundtrip test corpus.
+
+**Workaround:** open the HWPX file, then choose **File → Save As**, select HWP as the format, and save. The resulting HWP file preserves the document content and can be saved normally with `Cmd/Ctrl+S` going forward.
+
+<Warning>
+Converting from HWPX to HWP may lose structures that exist in HWPX but have no equivalent in HWP. HOP will note any such structures before the conversion completes.
+</Warning>
+
+## Other file situations
+
+### Damaged or partially damaged files
+
+If HOP cannot parse a file — because it is corrupted, truncated, or in an unrecognised format — it displays an error message when you try to open it and does not create a document session. If only part of a file is damaged, HOP opens what it can read and reports which sections it could not load.
+
+### Password-protected files
+
+Password-protected HWP and HWPX files are not supported in the current release. HOP will display an error when you try to open a password-protected file. Remove the password in Hangul Office and then open the file in HOP.
+
+### Read-only files
+
+HOP opens read-only files normally but disables the **Save** operation. **Save As** remains available so you can write a copy to a writable location. The title bar indicates when a document is in read-only mode.
+
+### Large files (100 MB and above)
+
+HOP is built to handle large documents without crashing. On an 8 GB RAM machine you should be able to open documents over 100 MB. The first page appears as quickly as possible, with the remaining pages rendered in the background. A progress indicator shows that work is ongoing. Scrolling and zooming stay responsive throughout.
+
+<Tip>
+On slower machines, initial rendering of a very large document may take a few seconds. The progress indicator confirms that HOP is working. Do not close the window while the progress indicator is active.
+</Tip>
+
+## Frequently asked questions
+
+<AccordionGroup>
+  <Accordion title="Can I convert an HWP file to HWPX?">
+    Not in the current release. HWP-to-HWPX conversion requires the HWPX serializer, which will be enabled in a future update. You can open either format, but you can only save back as HWP for now.
+  </Accordion>
+
+  <Accordion title="Can I convert an HWPX file to HWP?">
+    Yes. Open the HWPX file, then choose **File → Save As** and select HWP as the format. HOP will warn you if any HWPX-specific structures cannot be represented in HWP before it writes the file.
+  </Accordion>
+
+  <Accordion title="I opened a document and some content looks wrong or is missing. Did HOP corrupt my file?">
+    HOP does not modify the source file when you open it. If content looks wrong on screen, it is a rendering or font issue, not a file change. Check the status area for missing font warnings. Your original file is untouched until you explicitly save.
+  </Accordion>
+
+  <Accordion title="Will saving in HOP change parts of the document I did not edit?">
+    No. HOP's preservation policy ensures that structures it does not model are written back unchanged. Only the parts of the document you actively edited are serialized through HOP's writer. Everything else passes through from the original.
+  </Accordion>
+
+  <Accordion title="HOP shows an error when I open my file. What should I try?">
+    First, verify the file opens correctly in Hangul Office or another HWP viewer. If it does, the file format may contain structures that the current version of HOP does not yet support — please report the issue on [GitHub](https://github.com/golbin/hop/issues) and attach a minimal reproduction if possible. If the file is also unreadable in Hangul Office, the file itself may be damaged.
+  </Accordion>
+
+  <Accordion title="Can HOP open files from very old versions of HWP?">
+    HOP uses the `rhwp` parser, which targets the current HWP5 format. Very old HWP files (pre-HWP5, such as HWP 3.x) may not parse correctly. If you have an old-format file, open it in a version of Hangul Office that supports it and re-save it in the current HWP format before opening in HOP.
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,57 @@
+---
+title: "Using Multiple Document Windows in HOP Simultaneously"
+description: "Open and manage multiple HWP and HWPX document windows in HOP, with single-instance behavior so files always open in the running app."
+---
+
+HOP treats every open document as an independent window, each with its own editing session, dirty state, undo history, and save path. You can have as many documents open simultaneously as you like, and each one behaves as a completely self-contained editor.
+
+## Opening a new window
+
+Choose **File → New Window** to open a blank editor window. From there you can open a file using **File → Open**, drag a file onto the window, or start a new document.
+
+## How each window works independently
+
+<CardGroup cols={2}>
+  <Card title="Independent document sessions" icon="window-restore">
+    Each window holds its own document session. Edits, undo history, zoom level, and save state in one window have no effect on any other window.
+  </Card>
+  <Card title="Drag and drop per window" icon="hand">
+    Dragging a file onto a specific window opens it in that window's session. Each window handles its own drag-and-drop events.
+  </Card>
+  <Card title="Native menu routing" icon="bars">
+    Menu actions — **File → Save**, **File → Export as PDF**, and others — are routed to whichever editor window is currently focused. Bring a window to the front before using the menu to make sure the action applies to the right document.
+  </Card>
+  <Card title="Close confirmation per window" icon="circle-xmark">
+    When you close a window that has unsaved changes, only that window's save confirmation dialog appears. Other open windows are unaffected.
+  </Card>
+</CardGroup>
+
+## Single-instance behavior
+
+HOP runs as a single application instance. If HOP is already open and you double-click an `.hwp` or `.hwpx` file in your file manager, the file opens as a new window inside the existing HOP instance rather than launching a second copy.
+
+This means:
+
+- You never end up with two separate HOP processes competing for the same file.
+- Your existing windows and their document sessions are preserved.
+- The newly opened file appears immediately without waiting for a fresh app launch.
+
+<Note>
+  On Linux, single-instance coordination uses D-Bus. If you are running HOP in a Flatpak or Snap sandbox, you may need to ensure the appropriate D-Bus permissions are granted. The recommended packages — AppImage and deb — include these permissions by default.
+</Note>
+
+## Keyboard shortcut reference
+
+<Tabs>
+  <Tab title="macOS">
+    | Action | Shortcut |
+    |--------|----------|
+    | Open file | `Cmd+O` |
+    | Cycle windows | `` Cmd+` `` |
+  </Tab>
+  <Tab title="Windows / Linux">
+    | Action | Shortcut |
+    |--------|----------|
+    | Open file | `Ctrl+O` |
+  </Tab>
+</Tabs>

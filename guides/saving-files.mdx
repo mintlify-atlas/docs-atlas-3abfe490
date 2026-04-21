@@ -1,0 +1,84 @@
+---
+title: "Saving HWP Files in HOP — Save, Save As, and Safety"
+description: "Save HWP documents in HOP with Cmd/Ctrl+S, use Save As to choose a new path, and learn how atomic writes keep your originals safe."
+---
+
+HOP is designed so that saving can never corrupt your original file. Writes go through an atomic rename operation, and HOP warns you before overwriting a file that has been changed outside the app since you opened it.
+
+## Save (Cmd/Ctrl+S)
+
+<Tabs>
+  <Tab title="macOS">
+    Press `Cmd+S` to save the document back to its original file path.
+  </Tab>
+  <Tab title="Windows / Linux">
+    Press `Ctrl+S` to save the document back to its original file path.
+  </Tab>
+</Tabs>
+
+Save always writes to the path the file was opened from. It does not prompt you for a location. If you want to write to a different path, use **Save As** instead.
+
+## How atomic writes protect your files
+
+HOP never writes directly into your original file. Instead it follows this sequence for every save:
+
+<Steps>
+  <Step title="Freeze the current revision">
+    HOP snapshots the document state at the current revision so that any edits you make during the save do not affect what is written to disk.
+  </Step>
+  <Step title="Create a temporary file in the same directory">
+    A new temporary file is created next to your original — in the same directory — so that the final rename stays on the same filesystem volume.
+  </Step>
+  <Step title="Write and flush">
+    The serialized document bytes are written to the temporary file and flushed to disk (`fsync`). The data is fully on disk before anything else happens.
+  </Step>
+  <Step title="Rename over the original">
+    The temporary file is renamed over the original in a single atomic operation. On all supported operating systems this rename is atomic at the filesystem level, so there is no window during which the file is partially written.
+  </Step>
+  <Step title="Update session state">
+    The dirty flag is cleared, the document revision is incremented, and the recent documents list is updated.
+  </Step>
+</Steps>
+
+<Note>
+  Because of this atomic design, a crash or power failure during a save cannot leave you with a partially written or empty file. The original remains intact until the rename completes.
+</Note>
+
+## External modification warning
+
+HOP records a fingerprint of the file (size, modification time, and a content hash) when it opens it. Just before writing, HOP checks whether the file on disk still matches that fingerprint.
+
+If another application has modified the file since you opened it, HOP stops the save and shows a warning. You can choose to overwrite the external changes or cancel and inspect the difference yourself.
+
+<Warning>
+  If HOP detects that the original file has been deleted or moved since you opened it, the save will also be blocked with a warning. Use **Save As** to write to a new location.
+</Warning>
+
+## Save As
+
+Choose **File → Save As** to save to a new file path.
+
+Save As lets you:
+
+- Write a copy of the document to a different folder or filename.
+- Change from an HWPX source to an HWP file (see the HWPX note below).
+
+After a successful Save As, the window is updated to track the new path. Future saves with `Cmd/Ctrl+S` write to the new location.
+
+## HWPX save is currently disabled
+
+HOP can open HWPX files and lets you edit them normally. However, **saving back to an HWPX file is intentionally disabled** in the current release.
+
+When you save an HWPX document, HOP blocks the operation with an error explaining that HWPX serialization is not yet ready. To save your work, use **Save As** and choose a `.hwp` file path. The content is preserved; only the container format changes.
+
+<Note>
+  HWPX save will be enabled in a future release once the HWPX serializer is stable. In the meantime, your HWPX originals are never overwritten.
+</Note>
+
+## Closing a window with unsaved changes
+
+If you close a window while the document is dirty, HOP presents a dialog with three choices:
+
+- **Save** — runs a normal save and then closes the window.
+- **Don't Save** — discards your changes and closes the window.
+- **Cancel** — returns you to the document without closing.

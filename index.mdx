@@ -1,97 +1,55 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "HOP: Open-source desktop editor for HWP/HWPX documents"
+description: "HOP is a free, open-source desktop app for macOS, Windows, and Linux that opens, edits, saves, and exports HWP and HWPX documents."
 ---
 
-## Setting up
+HOP (Open HWP) is a cross-platform desktop application that lets you open, edit, save, and export HWP and HWPX documents — the file formats used by Hangul Word Processor — on macOS, Windows, and Linux. Built on [Tauri 2](https://v2.tauri.app/) with a Rust document core and a TypeScript editor frontend, HOP brings full-featured HWP document support to platforms where Hangul Office is not available.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Download HOP" icon="download" href="/installation">
+    Get the latest release for macOS, Windows, or Linux. Signed and notarized macOS builds available.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Open your first HWP or HWPX document in minutes.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Using HOP" icon="file-pen" href="/guides/opening-files">
+    Learn to open, edit, save, export, and print HWP/HWPX documents.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Developer Guide" icon="code" href="/development/setup">
+    Set up a local dev environment and contribute to HOP.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What HOP can do
 
-Everything you need to create world-class documentation.
+HOP supports the core document workflow for HWP and HWPX files:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+- **Open files** — double-click, drag-and-drop, or use File → Open. File associations for `.hwp` and `.hwpx` are registered on all platforms.
+- **Edit** — Korean IME input, undo/redo, cut/copy/paste, text and paragraph formatting, table editing, find, zoom, and page navigation.
+- **Save** — Save (`Cmd/Ctrl+S`) writes back to the original path using an atomic write that prevents file corruption. Save As lets you choose a new path or format.
+- **Export to PDF** — A pure Rust pipeline (SVG → PDF) with font subsetting and embedding, no dependency on a system PDF printer.
+- **Print** — Opens the native OS print dialog through the Tauri webview print path.
+- **Multiple windows** — Open several documents at the same time, each in its own window.
 
-## Need inspiration?
+<Note>
+HWPX saving is intentionally disabled in the current release while the HWPX serializer is being stabilized. You can open HWPX files and save them as HWP. See [File compatibility](/troubleshooting/file-compatibility) for details.
+</Note>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+## Download
+
+<CardGroup cols={2}>
+  <Card title="macOS Apple Silicon" icon="apple" href="https://github.com/golbin/hop/releases/latest/download/HOP-macos-arm64.dmg">
+    Download HOP-macos-arm64.dmg (signed & notarized)
+  </Card>
+  <Card title="macOS Intel" icon="apple" href="https://github.com/golbin/hop/releases/latest/download/HOP-macos-x64.dmg">
+    Download HOP-macos-x64.dmg (signed & notarized)
+  </Card>
+  <Card title="Windows x64" icon="windows" href="https://github.com/golbin/hop/releases/latest/download/HOP-windows-x64.msi">
+    Download HOP-windows-x64.msi
+  </Card>
+  <Card title="Linux x64" icon="linux" href="https://github.com/golbin/hop/releases/latest/download/HOP-linux-x64.AppImage">
+    Download HOP-linux-x64.AppImage
+  </Card>
+</CardGroup>
+
+All releases are available on [GitHub Releases](https://github.com/golbin/hop/releases).

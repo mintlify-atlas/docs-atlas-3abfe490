@@ -1,0 +1,118 @@
+---
+title: 'Working with the Upstream rhwp Submodule'
+description: 'How HOP integrates edwardkim/rhwp as a read-only git submodule, how Vite aliases override upstream modules, and how to update and verify an upstream bump.'
+---
+
+HOP builds on top of `rhwp` — an open-source HWP/HWPX document engine maintained at `edwardkim/rhwp`. The engine handles document parsing, editing, and SVG export. HOP's role is the thin product layer on top: the Tauri shell, native file I/O, atomic save, PDF export, printing, window management, and OS integration. Keeping these concerns separate means upstream improvements flow into HOP with minimal effort.
+
+## What rhwp provides
+
+The `rhwp` project (`third_party/rhwp`) supplies:
+
+- HWP and HWPX document parsing and serialization
+- A web-based document editor (`rhwp-studio`) built on the engine
+- SVG export for each page, which HOP's PDF pipeline consumes
+- The `@rhwp/core` TypeScript package used by the studio host
+
+HOP does not reimplement any of this. Instead, `apps/studio-host` loads `rhwp-studio` and selectively replaces only the modules that need desktop-specific behavior.
+
+## What HOP adds
+
+HOP owns everything that `rhwp` intentionally leaves out of scope:
+
+- Tauri 2 application shell and native window lifecycle
+- Rust `DocumentSession` and `DocumentSessionManager` for per-window document state
+- Atomic save (write to temp file, then rename) for crash safety
+- Native SVG-to-PDF export pipeline (`svg2pdf` + `usvg` + `pdf-writer`)
+- Webview print path with a custom print dialog
+- Single-instance enforcement and file-open event routing
+- Per-window drag-and-drop handling
+- File association (double-click from the OS file manager)
+- GitHub Actions desktop build and release pipeline
+
+## Submodule relationship
+
+`third_party/rhwp` is a read-only git submodule pinned to a specific commit. The submodule is vendor source — treat it the same way you would treat a published npm or Cargo dependency.
+
+<Warning>
+Never edit files inside `third_party/rhwp` to implement HOP product behavior. Changes there will be overwritten the next time the submodule is updated and will not be upstreamed automatically.
+</Warning>
+
+If HOP needs behavior that `rhwp` does not yet expose, implement it in `apps/desktop` or `apps/studio-host` first. Only consider a forked upstream dependency if the required engine API or bug fix cannot be consumed from upstream in time.
+
+## Override mechanism
+
+`apps/studio-host` uses Vite path aliases to shadow specific `rhwp-studio` modules with HOP-owned versions. When the bundler resolves an import for a shadowed module, it redirects to the corresponding file in `apps/studio-host/src/` instead of the upstream source. Modules that are not shadowed are resolved from `third_party/rhwp` as usual.
+
+The current set of HOP-owned overrides is:
+
+| Override path | HOP file | Purpose |
+|---|---|---|
+| `core/bridge-factory` | `src/core/bridge-factory.ts` | Selects the Tauri bridge at startup |
+| `core/tauri-bridge` | `src/core/tauri-bridge.ts` | Implements the bridge interface over Tauri IPC |
+| `core/desktop-events` | `src/core/desktop-events.ts` | Routes Tauri window/file events into the editor |
+| `core/font-loader` | `src/core/font-loader.ts` | Loads locally bundled fonts |
+| `command/commands/file` | `src/command/commands/` | Desktop file commands (new, open, save, save-as) |
+| `command/shortcut-map` | `src/command/shortcut-map.ts` | HOP keyboard shortcut bindings |
+| `ui/dialog` | `src/ui/dialog.ts` | HOP-styled dialog |
+| `ui/toolbar` | `src/ui/toolbar.ts` | Desktop toolbar adjustments |
+| `ui/custom-select` | `src/ui/custom-select.ts` | Custom select component |
+| `ui/print-dialog` | `src/ui/print-dialog.ts` | Print dialog wired to Tauri |
+| `styles/*`, `style.css` | `src/styles/` | HOP style overrides |
+| `main.ts` | `src/main.ts` | Application bootstrap |
+
+## Updating upstream
+
+A maintenance script handles the mechanical parts of an upstream update. Run it with `RUN_CHECKS=1` to execute the full verification suite after bumping the submodule pointer:
+
+```bash
+RUN_CHECKS=1 scripts/update-upstream.sh
+```
+
+To test a specific upstream branch before it lands on `main`:
+
+```bash
+UPSTREAM_BRANCH=devel RUN_CHECKS=1 scripts/update-upstream.sh
+```
+
+The script updates `third_party/rhwp` to the latest commit on the target branch and, when `RUN_CHECKS=1` is set, runs the checks described in the [Testing](/development/testing) page.
+
+## Post-update verification
+
+After running the script, manually review the following areas before merging:
+
+<Steps>
+  <Step title="Check the submodule pointer diff">
+    Confirm that `third_party/rhwp` points to the intended commit. Review the upstream changelog for breaking changes to the editor API, bridge interface, or SVG export format.
+  </Step>
+  <Step title="Verify studio-host override compatibility">
+    Check that HOP-owned overrides still satisfy the TypeScript types they shadow. Pay attention to changes in:
+
+    - `@rhwp/core` exported types consumed by `tauri-bridge.ts` and `desktop-events.ts`
+    - Import paths for any upstream modules re-exported through HOP overrides
+    - The bootstrap contract that `main.ts` depends on
+  </Step>
+  <Step title="Verify Rust API compatibility">
+    Check that `apps/desktop/src-tauri` still compiles cleanly. The `rhwp` crate is included as a path dependency in `Cargo.toml`. Any API changes in the Rust crate surface as compile errors.
+
+    ```bash
+    pnpm run test:desktop
+    pnpm run clippy:desktop
+    ```
+  </Step>
+  <Step title="Smoke test HOP-specific flows">
+    Run through the manual checklist for any flow that touches the bridge or file command overrides. At minimum, verify:
+
+    - HWP/HWPX file open and display
+    - Save (Cmd/Ctrl+S) and Save As
+    - PDF export
+    - Print dialog
+    - Drag and drop onto the window
+    - Multiple windows open simultaneously
+    - File association (double-click from the OS)
+  </Step>
+</Steps>
+
+<Tip>
+For public beta or release builds, run the smoke tests on at least macOS and one of Windows or Linux, in addition to all automated checks.
+</Tip>

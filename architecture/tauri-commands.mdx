@@ -1,0 +1,399 @@
+---
+title: 'Tauri Commands: Full HOP Desktop IPC Reference Guide'
+description: 'Complete reference for every Tauri IPC command exposed by HOP, grouped by category with parameter types, return types, and progress event details.'
+---
+
+HOP exposes its document operations to the TypeScript frontend through Tauri commands — Rust functions decorated with `#[tauri::command]` and registered in `apps/desktop/src-tauri/src/lib.rs`. The frontend calls them via `invoke` from `@tauri-apps/api/core`. All commands are defined in `apps/desktop/src-tauri/src/commands.rs` and operate on the shared `AppState` managed by `DocumentSessionManager`.
+
+<Note>
+All `doc_id` parameters are UUIDs assigned by Rust at open time. The frontend receives the ID in the `DocumentOpenResult` and must pass it back to every subsequent command for the same document.
+</Note>
+
+## Document lifecycle
+
+These commands open, register, and close documents in the Rust session store.
+
+---
+
+### `create_document`
+
+Creates a blank HWP document and registers a new `DocumentSession`.
+
+**Returns** `DocumentOpenResult`
+
+<ResponseField name="doc_id" type="string" required>
+  UUID assigned to the new session. Pass this to all subsequent commands for this document.
+</ResponseField>
+<ResponseField name="file_name" type="string" required>
+  Display name for the new document (`새 문서.hwp`).
+</ResponseField>
+<ResponseField name="source_path" type="string | null">
+  Always `null` for a new document until first save.
+</ResponseField>
+<ResponseField name="format" type="string" required>
+  `"hwp"` or `"hwpx"`.
+</ResponseField>
+<ResponseField name="page_count" type="number" required>
+  Number of pages in the opened document.
+</ResponseField>
+<ResponseField name="revision" type="number" required>
+  Monotonically increasing counter. Starts at `1`. Incremented on every mutation and save.
+</ResponseField>
+<ResponseField name="dirty" type="boolean" required>
+  Whether the document has unsaved changes. Always `false` for a freshly created document.
+</ResponseField>
+<ResponseField name="warnings" type="object[]">
+  Non-fatal parse or render warnings.
+  <Expandable title="DocumentWarning shape">
+    <ResponseField name="code" type="string">Short machine-readable code.</ResponseField>
+    <ResponseField name="severity" type="string">`"info"`, `"warning"`, or `"error"`.</ResponseField>
+    <ResponseField name="message" type="string">Human-readable description.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### `open_document`
+
+Opens an existing HWP or HWPX file by path and registers a `DocumentSession`. Use this when you do not need the raw bytes on the TypeScript side.
+
+<ParamField path="path" type="string" required>
+  Absolute filesystem path to the `.hwp` or `.hwpx` file.
+</ParamField>
+
+**Returns** `DocumentOpenResult` — same shape as `create_document`.
+
+---
+
+### `open_document_with_bytes`
+
+Opens a file and returns both the session metadata and the raw file bytes. This is the command `TauriBridge` uses for normal file opens because it lets the WASM rendering layer sync without a second filesystem read.
+
+<ParamField path="path" type="string" required>
+  Absolute filesystem path to the `.hwp` or `.hwpx` file.
+</ParamField>
+
+**Returns** `DocumentOpenWithBytesResult`
+
+<ResponseField name="document" type="object" required>
+  Full `DocumentOpenResult` (same shape as `create_document`).
+</ResponseField>
+<ResponseField name="bytes" type="number[]" required>
+  Raw file bytes as a JSON number array. Pass these to `super.loadDocument` in `WasmBridge` to sync the WASM rendering engine.
+</ResponseField>
+
+---
+
+### `close_document`
+
+Removes a session from the session store and frees its resources. Call this when the user closes a document window or replaces the current document.
+
+<ParamField path="doc_id" type="string" required>
+  UUID of the session to close.
+</ParamField>
+
+**Returns** `void`
+
+---
+
+### `take_pending_open_paths`
+
+Drains the single-instance file queue and returns any file paths that were queued before the frontend was ready. Call this once at startup and again whenever a `hop-open-paths` event arrives.
+
+**Returns** `string[]` — list of absolute file paths, or an empty array.
+
+<Note>
+When a second instance of HOP is launched with a file argument, the single-instance plugin forwards the path to the running instance via this queue. The frontend should poll this command at startup to handle the case where files were passed on the command line before the webview was ready.
+</Note>
+
+---
+
+## State
+
+---
+
+### `mark_document_dirty`
+
+Marks a session as having unsaved changes. Call this whenever the WASM layer reports an edit that was not routed through a `mutate_document` command — for example, direct user edits tracked by `rhwp-studio`.
+
+<ParamField path="doc_id" type="string" required>
+  UUID of the session to mark dirty.
+</ParamField>
+
+**Returns** `void`
+
+---
+
+### `check_external_modification`
+
+Compares the current file on disk against the baseline fingerprint captured when the document was opened. Use this before an overwrite save to detect changes made by other applications.
+
+<ParamField path="doc_id" type="string" required>
+  UUID of the session to check.
+</ParamField>
+<ParamField path="target_path" type="string">
+  Optional override path. If omitted, the session's `source_path` is used. Passing a different path always returns `changed: false` because only the original source is tracked.
+</ParamField>
+
+**Returns** `ExternalModificationStatus`
+
+<ResponseField name="changed" type="boolean" required>
+  `true` if the file on disk differs from the baseline.
+</ResponseField>
+<ResponseField name="source_path" type="string | null">
+  The path that was checked.
+</ResponseField>
+<ResponseField name="reason" type="string | null">
+  Human-readable explanation when `changed` is `true`, e.g. `"파일이 HOP 밖에서 변경되었습니다"`.
+</ResponseField>
+
+---
+
+## Save
+
+All save commands accept an optional `expected_revision` parameter. If the revision on the session does not match, the command returns an error before touching the filesystem. This prevents a stale save from overwriting a newer in-memory state.
+
+<Warning>
+HWPX serialization is intentionally disabled in the current release. Calling `save_document` or `save_document_as` with an HWPX target path returns a typed error. Use `save_document_as` with a `.hwp` target path to save HWPX documents until the HWPX serializer is production-ready.
+</Warning>
+
+---
+
+### `save_document`
+
+Saves the current session back to its original source path in its original format. For new documents without a source path, you must call `save_document_as` first.
+
+<ParamField path="doc_id" type="string" required>
+  UUID of the session to save.
+</ParamField>
+<ParamField path="expected_revision" type="number">
+  If provided, the command fails if the session's current revision does not match. Use the revision from the last `DocumentOpenResult`, `SaveResult`, or `MutationResult`.
+</ParamField>
+
+**Returns** `SaveResult`
+
+<ResponseField name="doc_id" type="string" required>UUID of the saved session.</ResponseField>
+<ResponseField name="source_path" type="string | null">Absolute path where the file was written.</ResponseField>
+<ResponseField name="format" type="string" required>`"hwp"` or `"hwpx"`.</ResponseField>
+<ResponseField name="revision" type="number" required>Revision after the save (incremented by one).</ResponseField>
+<ResponseField name="dirty" type="boolean" required>Always `false` after a successful save.</ResponseField>
+<ResponseField name="warnings" type="object[]">Non-fatal serialization warnings.</ResponseField>
+
+---
+
+### `save_document_as`
+
+Saves the current session to a new path, optionally changing the format. Use this to implement "Save As" and HWP→HWP format normalization.
+
+<ParamField path="doc_id" type="string" required>
+  UUID of the session to save.
+</ParamField>
+<ParamField path="target_path" type="string" required>
+  Absolute path for the output file. Must end in `.hwp` (HWPX is currently disabled).
+</ParamField>
+<ParamField path="format" type="string" required>
+  `"hwp"` or `"hwpx"`. Must match the extension of `target_path`.
+</ParamField>
+<ParamField path="expected_revision" type="number">
+  Optional revision guard. See `save_document`.
+</ParamField>
+
+**Returns** `SaveResult` — same shape as `save_document`.
+
+---
+
+### `save_hwp_bytes`
+
+Saves a document by accepting the serialized HWP bytes from the TypeScript layer rather than re-serializing from the Rust session. This is the primary save path used by `TauriBridge` because `rhwp-studio` produces the authoritative serialized form after user edits.
+
+<ParamField path="doc_id" type="string" required>
+  UUID of the session to update.
+</ParamField>
+<ParamField path="bytes" type="number[]" required>
+  Serialized HWP file bytes. Must represent a valid `.hwp` document — passing HWPX bytes to a `.hwpx` target path returns an error.
+</ParamField>
+<ParamField path="target_path" type="string">
+  Absolute path for the output file. If omitted, the session's current `source_path` is used.
+</ParamField>
+<ParamField path="expected_revision" type="number">
+  Optional revision guard.
+</ParamField>
+<ParamField path="allow_external_overwrite" type="boolean" default="false">
+  If `false`, the command checks for external modifications before writing. Set to `true` only after the user has explicitly confirmed they want to overwrite.
+</ParamField>
+
+**Returns** `SaveResult`.
+
+---
+
+## Rendering and document queries
+
+---
+
+### `render_page_svg`
+
+Renders a single page as an SVG string. Results are cached per `(page_index, revision)` in the session. The cache is invalidated automatically on every mutation.
+
+<ParamField path="doc_id" type="string" required>UUID of the session.</ParamField>
+<ParamField path="page_index" type="number" required>Zero-based page index.</ParamField>
+<ParamField path="revision" type="number">If provided and different from the current session revision, the cached entry for this page is discarded before rendering.</ParamField>
+
+**Returns** `PageSvgResult`
+
+<ResponseField name="doc_id" type="string" required>UUID of the session.</ResponseField>
+<ResponseField name="page_index" type="number" required>Zero-based page index that was rendered.</ResponseField>
+<ResponseField name="revision" type="number" required>Session revision at render time.</ResponseField>
+<ResponseField name="svg" type="string" required>Complete SVG markup for the page.</ResponseField>
+<ResponseField name="warnings" type="object[]">Render warnings.</ResponseField>
+
+---
+
+### `query_document`
+
+Reads structured data from the document without mutating it. Dispatches to named query handlers inside `DocumentSessionManager::query_document`.
+
+<ParamField path="doc_id" type="string" required>UUID of the session.</ParamField>
+<ParamField path="query" type="string" required>
+  Named query. Supported values: `"documentInfo"`, `"pageCount"`, `"pageInfo"`, `"pageDef"`, `"cursorRect"`, `"hitTest"`, `"paragraphLength"`, `"paragraphCount"`.
+</ParamField>
+<ParamField path="args" type="object" required>
+  Query-specific arguments as a JSON value. For example, `"pageInfo"` requires `{ "pageIndex": 0 }`.
+</ParamField>
+
+**Returns** `any` — query-specific JSON value.
+
+---
+
+### `mutate_document`
+
+Applies an edit operation to the document. Increments the revision, clears the SVG cache, and marks the session dirty.
+
+<ParamField path="doc_id" type="string" required>UUID of the session.</ParamField>
+<ParamField path="operation" type="string" required>
+  Named mutation. Supported values: `"insertText"`, `"deleteText"`, `"splitParagraph"`, `"mergeParagraph"`.
+</ParamField>
+<ParamField path="args" type="object" required>Operation-specific arguments. See the table below.</ParamField>
+<ParamField path="expected_revision" type="number">Optional revision guard.</ParamField>
+
+**Returns** `MutationResult`
+
+<ResponseField name="doc_id" type="string" required>UUID of the session.</ResponseField>
+<ResponseField name="revision" type="number" required>New revision after the mutation.</ResponseField>
+<ResponseField name="page_count" type="number" required>Page count after the mutation (may change if text reflows).</ResponseField>
+<ResponseField name="dirty" type="boolean" required>Always `true` after a successful mutation.</ResponseField>
+<ResponseField name="cursor" type="object | null">Updated cursor position returned by the operation, if applicable.</ResponseField>
+<ResponseField name="warnings" type="object[]">Mutation warnings.</ResponseField>
+
+**Mutation argument shapes:**
+
+| Operation | Required args |
+|---|---|
+| `insertText` | `sec`, `para`, `charOffset`, `text` |
+| `deleteText` | `sec`, `para`, `charOffset`, `count` |
+| `splitParagraph` | `sec`, `para`, `charOffset` |
+| `mergeParagraph` | `sec`, `para` |
+
+---
+
+## Export and print
+
+---
+
+### `export_pdf`
+
+Exports an open document session to PDF. Renders all requested pages from the Rust-side `DocumentCore`, converts them via the `usvg → svg2pdf → pdf-writer` pipeline, and writes the result atomically to disk.
+
+<ParamField path="doc_id" type="string" required>UUID of the session to export.</ParamField>
+<ParamField path="target_path" type="string" required>Absolute path for the output `.pdf` file.</ParamField>
+<ParamField path="page_range" type="object">
+  Optional page range. If omitted, all pages are exported.
+  <Expandable title="PageRange shape">
+    <ParamField path="start" type="number">Zero-based start page (inclusive). Defaults to `0`.</ParamField>
+    <ParamField path="end" type="number">Zero-based end page (inclusive). Defaults to the last page.</ParamField>
+  </Expandable>
+</ParamField>
+<ParamField path="open_after" type="boolean" required>
+  If `true`, the OS default PDF viewer is opened after a successful export.
+</ParamField>
+
+**Returns** `string` — a `job_id` UUID. Listen for `hop-job-progress` events filtered to this `job_id` to track export progress.
+
+---
+
+### `export_pdf_from_hwp_bytes`
+
+Exports a PDF directly from raw HWP bytes without requiring an open session. Used by `TauriBridge.exportPdfFromCommand`, which exports the bytes currently held by the WASM layer.
+
+<ParamField path="bytes" type="number[]" required>Serialized HWP file bytes.</ParamField>
+<ParamField path="target_path" type="string" required>Absolute path for the output `.pdf` file.</ParamField>
+<ParamField path="page_range" type="object">Optional page range (same shape as `export_pdf`).</ParamField>
+<ParamField path="open_after" type="boolean" required>Open the result in the OS default viewer after export.</ParamField>
+
+**Returns** `string` — `job_id` UUID.
+
+---
+
+### `reveal_in_folder`
+
+Opens the containing directory of a path in the OS file manager (Finder, Explorer, or Nautilus). If the path is a file, its parent directory is opened.
+
+<ParamField path="path" type="string" required>Absolute path to a file or directory.</ParamField>
+
+**Returns** `void`
+
+---
+
+### `print_webview`
+
+Triggers the OS print dialog for the current webview. HOP's print flow renders pages to the webview first, then calls this command to hand off to the system printer.
+
+**Returns** `void`
+
+---
+
+## Windows
+
+---
+
+### `create_editor_window`
+
+Creates a new editor window with the default HOP size constraints (minimum 960×720, preferred 1100×760, capped at 85% of the active monitor's work area). The new window is centred on the active monitor and receives focus.
+
+**Returns** `string` — the Tauri window label for the new window (format: `main` followed by a UUID without hyphens, e.g. `main3f2a1b...`).
+
+---
+
+### `destroy_current_window`
+
+Destroys the webview window that called the command. Use this instead of the Tauri close button default to ensure unsaved-changes confirmation runs first.
+
+**Returns** `void`
+
+---
+
+## Progress events
+
+Long-running operations — PDF export and multi-page rendering — emit `hop-job-progress` Tauri events during execution. Listen for this event with `@tauri-apps/api/event` and filter by `job_id`.
+
+```typescript
+import { listen } from '@tauri-apps/api/event';
+
+const unlisten = await listen('hop-job-progress', (event) => {
+  const { jobId, phase, done, total, message } = event.payload as JobProgress;
+  // Update your progress indicator here
+});
+```
+
+**Event payload shape:**
+
+<ResponseField name="job_id" type="string" required>UUID matching the value returned by `export_pdf` or `export_pdf_from_hwp_bytes`.</ResponseField>
+<ResponseField name="phase" type="string" required>
+  Current phase: `"start"`, `"render"`, `"write"`, or `"done"`.
+</ResponseField>
+<ResponseField name="done" type="number" required>Number of units completed so far.</ResponseField>
+<ResponseField name="total" type="number" required>Total units for this job.</ResponseField>
+<ResponseField name="message" type="string" required>Human-readable status string suitable for display in a status bar.</ResponseField>
+
+<Tip>
+The `"done"` phase is emitted once after the atomic file write completes. An export is only safe to open or share after receiving this phase.
+</Tip>

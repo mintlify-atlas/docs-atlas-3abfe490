@@ -1,80 +1,82 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Open, edit, and save your first HWP document in HOP"
+description: "A three-step guide to installing HOP, opening an HWP or HWPX file, and saving or exporting your work — from download to first save."
 ---
 
-## Get started in three steps
+This guide walks you through the complete first-use flow: installing HOP, opening an HWP or HWPX document, and saving or exporting it. The whole process takes under five minutes.
 
-Get your documentation site running locally and make your first customization.
+<Steps>
+  <Step title="Download and install HOP">
+    Download the installer for your platform and follow the setup steps.
 
-### Step 1: Set up your local environment
+    <CardGroup cols={2}>
+      <Card title="macOS Apple Silicon" icon="apple" href="https://github.com/golbin/hop/releases/latest/download/HOP-macos-arm64.dmg">
+        HOP-macos-arm64.dmg
+      </Card>
+      <Card title="macOS Intel" icon="apple" href="https://github.com/golbin/hop/releases/latest/download/HOP-macos-x64.dmg">
+        HOP-macos-x64.dmg
+      </Card>
+      <Card title="Windows x64" icon="windows" href="https://github.com/golbin/hop/releases/latest/download/HOP-windows-x64.msi">
+        HOP-windows-x64.msi
+      </Card>
+      <Card title="Linux x64" icon="linux" href="https://github.com/golbin/hop/releases/latest/download/HOP-linux-x64.AppImage">
+        HOP-linux-x64.AppImage
+      </Card>
+    </CardGroup>
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    For detailed per-platform instructions — including the Windows SmartScreen workaround and Linux AppImage setup — see [Installation](/installation).
+  </Step>
+  <Step title="Open a file">
+    HOP gives you three ways to open an HWP or HWPX document:
 
-### Step 2: Deploy your changes
+    **Double-click from your file manager**
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    After installation, `.hwp` and `.hwpx` files are associated with HOP on macOS and Windows. Double-click any HWP or HWPX file in Finder or Explorer and HOP opens it directly.
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    **Drag and drop**
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    Drag one or more `.hwp` or `.hwpx` files from your file manager onto the HOP window (or onto the HOP icon in the Dock or Taskbar). Each file opens in its own window.
 
-### Step 3: Go live
+    **File → Open**
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    Launch HOP, then choose **File → Open** (or press **Cmd+O** on macOS / **Ctrl+O** on Windows and Linux) to open a file picker and navigate to your document.
 
-## Next steps
+    Once the file is open, HOP renders the document pages and displays them in the editor. You can scroll, zoom (use **View → Zoom In/Out** or the zoom controls in the toolbar), search (**Cmd/Ctrl+F**), and make edits.
+  </Step>
+  <Step title="Save or export">
+    When you have finished editing, you have two options:
 
-Now that you have your docs running, explore these key features:
+    **Save the document**
+
+    Press **Cmd+S** (macOS) or **Ctrl+S** (Windows/Linux) to save back to the original file. HOP writes to a temporary file in the same directory first, then atomically replaces the original — your file is never left in a partially-written state.
+
+    To save a copy under a different name or in a different location, use **File → Save As**.
+
+    **Export to PDF**
+
+    To produce a PDF, choose **File → Export as PDF**. HOP generates the PDF using a native Rust pipeline — it does not rely on a system print driver. The resulting PDF has fonts subsetted and embedded, making it suitable for submission or sharing.
+
+    <Note>
+      **HWPX saving is not yet available.** If you opened an `.hwpx` file, Cmd/Ctrl+S and Save will not write back to `.hwpx` format. Use **File → Save As** and choose `.hwp` to save your work. HWPX save support is coming in a future release.
+    </Note>
+  </Step>
+</Steps>
+
+## What's next?
+
+Now that you have HOP running, explore the guides for a deeper look at each part of the workflow:
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Opening files" icon="folder-open" href="/guides/opening-files">
+    File associations, drag-and-drop, multiple windows, and read-only files.
+  </Card>
+  <Card title="Editing" icon="pen-line" href="/guides/editing">
+    Korean IME input, formatting, tables, find, and zoom.
+  </Card>
+  <Card title="Saving files" icon="floppy-disk" href="/guides/saving-files">
+    Save, Save As, atomic write, and the dirty-state indicator.
+  </Card>
+  <Card title="Exporting to PDF" icon="file-pdf" href="/guides/pdf-export">
+    Page range selection, font embedding, and opening the result.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

@@ -1,0 +1,205 @@
+---
+title: 'Document Session: Rust-Side State and Atomic Save Flow'
+description: 'How DocumentSession tracks open HWP/HWPX documents in Rust, the atomic save algorithm, external modification detection, and HWPX serializer status.'
+---
+
+Every open document in HOP is represented on the Rust side as a `DocumentSession`. This struct is the authoritative record of a document's identity, persistence path, edit state, and cached rendering output. All Tauri commands that operate on documents look up the session by UUID and operate exclusively on its fields — the TypeScript frontend never holds a mutable copy of the document model.
+
+## Session structure
+
+```rust
+pub struct DocumentSession {
+    pub doc_id: String,
+    pub source_path: Option<PathBuf>,
+    pub source_format: DocumentFormat,
+    pub source_fingerprint: Option<FileFingerprint>,
+    pub dirty: bool,
+    pub revision: u64,
+    pub core: DocumentCore,
+    pub page_svg_cache: HashMap<u32, (u64, String)>,
+}
+```
+
+Each field has a specific role:
+
+<ResponseField name="doc_id" type="String" required>
+  A UUID assigned at open time. Passed back to every Tauri command as the `doc_id` parameter. Stable for the lifetime of the window.
+</ResponseField>
+<ResponseField name="source_path" type="Option<PathBuf>">
+  The filesystem path the document was opened from, or `None` for a new unsaved document. Updated after every successful save.
+</ResponseField>
+<ResponseField name="source_format" type="DocumentFormat" required>
+  Either `Hwp` or `Hwpx`. Determines the serializer used on save. Currently only `Hwp` serialization is enabled.
+</ResponseField>
+<ResponseField name="source_fingerprint" type="Option<FileFingerprint>">
+  A baseline snapshot of the file's size, modification time, and content hash captured at open time. Used by external modification detection. Updated after every successful save.
+</ResponseField>
+<ResponseField name="dirty" type="bool" required>
+  `true` if the document has unsaved changes. Set to `true` by `mark_document_dirty` and every mutation. Cleared to `false` after a successful save.
+</ResponseField>
+<ResponseField name="revision" type="u64" required>
+  A monotonically increasing counter starting at `1`. Incremented on every mutation and on every save. The frontend passes this back as `expected_revision` to guard against stale writes.
+</ResponseField>
+<ResponseField name="core" type="DocumentCore" required>
+  The live `rhwp` document engine instance for this session. All document queries and mutations go through this object. Replaced in full when `save_hwp_bytes` commits a new version from the WASM layer.
+</ResponseField>
+<ResponseField name="page_svg_cache" type="HashMap<u32, (u64, String)>">
+  An in-memory LRU-style cache mapping `page_index` to `(revision, svg_string)`. A cache hit is returned immediately from `render_page_svg` without calling the document engine. The entire cache is cleared on every mutation and partial entries are evicted when a stale revision is detected.
+</ResponseField>
+
+## DocumentSessionManager
+
+Sessions are stored in a `DocumentSessionManager` behind a `Mutex`. The manager is a field of `AppState`, which Tauri injects into every command handler.
+
+```rust
+#[derive(Default)]
+pub struct AppState {
+    pub sessions: Mutex<DocumentSessionManager>,
+    pub pending_open_paths: Mutex<Vec<String>>,
+}
+
+#[derive(Default)]
+pub struct DocumentSessionManager {
+    sessions: HashMap<String, DocumentSession>,
+    active_doc_id: Option<String>,
+}
+```
+
+The `Mutex` ensures that no two commands can mutate session state concurrently. Because commands are short-lived (reads return quickly; saves write one file atomically), lock contention is negligible in practice.
+
+`pending_open_paths` is a separate `Mutex<Vec<String>>` that stores file paths queued by the single-instance plugin before the webview was ready to handle them.
+
+## Revision guard
+
+Most write commands accept an `expected_revision: Option<u64>` parameter. If provided and the session's current revision does not match, the command returns an error before touching the filesystem or the document model.
+
+```rust
+fn check_revision(&self, expected_revision: Option<u64>) -> Result<(), String> {
+    if let Some(expected) = expected_revision {
+        if expected != self.revision {
+            return Err(format!(
+                "문서 revision이 변경되었습니다: expected {}, actual {}",
+                expected, self.revision
+            ));
+        }
+    }
+    Ok(())
+}
+```
+
+This prevents a queued save from overwriting a document that has been mutated by a concurrent command. The frontend should always pass the revision it received from the last `DocumentOpenResult`, `SaveResult`, or `MutationResult`.
+
+## Atomic save flow
+
+HOP never writes directly to the source file. Every save uses a write-to-temp-then-rename pattern that is atomic on both POSIX and Windows:
+
+<Steps>
+  <Step title="Revision check">
+    If `expected_revision` was provided, verify it matches the current session revision. Fail fast before any I/O if there is a mismatch.
+  </Step>
+  <Step title="External modification check">
+    Compare the current file on disk against `source_fingerprint`. If the file has changed since it was opened, return an `EXTERNAL_MODIFICATION` error. The frontend surfaces a confirmation dialog and, if the user confirms, retries with `allow_external_overwrite: true`.
+  </Step>
+  <Step title="Create temp file">
+    Call `NamedTempFile::new_in(parent_dir)` to create a temporary file in the same directory as the target. Placing the temp file in the same directory ensures the rename in step 5 is always on the same filesystem (required for atomicity).
+  </Step>
+  <Step title="Serialize and write">
+    Serialize the document with `DocumentCore::export_hwp_native` (or accept the pre-serialized bytes from `save_hwp_bytes`) and write them to the temp file.
+  </Step>
+  <Step title="Flush and sync">
+    Call `File::sync_all()` to flush OS write buffers and ensure the bytes are durable before the rename.
+  </Step>
+  <Step title="Atomic rename">
+    Call `NamedTempFile::persist(target_path)` which delegates to `rename(2)` on POSIX and `MoveFileExW` on Windows. Both operations are atomic: readers of the target path see either the old file or the new file, never a partial write.
+  </Step>
+  <Step title="Update session state">
+    Set `dirty = false`, increment `revision`, update `source_path` if it changed, and refresh `source_fingerprint` from the bytes just written.
+  </Step>
+</Steps>
+
+The `atomic_write` helper in `state.rs` encapsulates steps 3–6:
+
+```rust
+pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path.parent()/* ... */;
+    let mut tmp = NamedTempFile::new_in(parent)?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    Ok(())
+}
+```
+
+<Note>
+If the process is killed between the write and the rename, the temp file is orphaned in the same directory. `NamedTempFile` uses a unique name so orphaned files cannot collide with the original document.
+</Note>
+
+## External modification detection
+
+HOP tracks a `FileFingerprint` for each open file. The fingerprint contains three fields:
+
+```rust
+pub struct FileFingerprint {
+    len: u64,
+    modified_nanos: u128,
+    content_hash: u64,
+}
+```
+
+The hash is computed with `DefaultHasher` over the entire file content. Before any overwrite save, `check_external_modification_for_path` reads the current on-disk fingerprint and compares it against the baseline. Three distinct outcomes are possible:
+
+| Outcome | `changed` | `reason` |
+|---|---|---|
+| File is identical to baseline | `false` | — |
+| File has been modified externally | `true` | `"파일이 HOP 밖에서 변경되었습니다"` |
+| File has been deleted or moved | `true` | `"원본 파일이 삭제되었거나 이동되었습니다"` |
+
+If `changed` is `true`, the save is blocked and `TauriBridge` shows a confirmation dialog. The user can choose to overwrite (retry with `allow_external_overwrite: true`) or cancel.
+
+External modification detection is deliberately skipped for "Save As" operations targeting a different path than `source_path`. Saving to a new path cannot overwrite the original document.
+
+<Warning>
+External modification detection uses `DefaultHasher`, which is not cryptographically secure and is not stable across Rust versions. It is intended only for fast change detection, not for document integrity verification.
+</Warning>
+
+## DocumentFormat and HWPX save status
+
+```rust
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DocumentFormat {
+    Hwp,
+    Hwpx,
+}
+```
+
+Both `Hwp` and `Hwpx` variants can appear as `source_format` when opening a file. However, the `save_to_path` method currently rejects the `Hwpx` variant explicitly:
+
+```rust
+fn save_to_path(&mut self, target_path: PathBuf, format: DocumentFormat) -> Result<SaveResult, String> {
+    if format == DocumentFormat::Hwpx {
+        return Err("HWPX 저장은 아직 안전하게 지원하지 않습니다".to_string());
+    }
+    // ...
+}
+```
+
+This restriction is intentional. The upstream `rhwp` HWPX serializer is still being stabilized. When it is ready, this guard will be removed and HWPX round-trip saves will be enabled. Until then, users who open HWPX files are prompted to save as HWP via `save_document_as`.
+
+The `save_hwp_bytes` command enforces a similar restriction at the path level — passing HWPX bytes to a `.hwpx` target returns an error before any I/O.
+
+## SVG page cache
+
+`render_page_svg` maintains a per-session cache of rendered pages keyed by `page_index`. Each cache entry stores the revision at which the page was rendered alongside the SVG string:
+
+```rust
+pub page_svg_cache: HashMap<u32, (u64, String)>,
+```
+
+Cache lookup logic:
+
+1. If a `revision` argument was provided and it differs from the current session revision, evict the entry for `page_index`.
+2. If a valid cache entry exists for `page_index` at the current revision, return it immediately.
+3. Otherwise, call `core.render_page_svg_native(page_index)`, store the result, and return it.
+
+The entire cache is cleared on every `mutate_document` call. This ensures that after any edit, all pages are re-rendered on demand rather than serving stale SVG.

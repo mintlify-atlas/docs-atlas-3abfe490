@@ -1,0 +1,58 @@
+---
+title: "Opening HWP and HWPX Files in HOP — Three Methods"
+description: "Three ways to open HWP and HWPX documents in HOP: double-click from your file manager, drag and drop onto a window, or use File → Open."
+---
+
+HOP registers itself as the default application for `.hwp` and `.hwpx` files during installation, so you can open documents directly from your file manager without launching HOP first. You can also open files from inside the app at any time using the menu or by dragging them onto a window.
+
+## Three ways to open a file
+
+<CardGroup cols={2}>
+  <Card title="Double-click from file manager" icon="folder-open">
+    Double-click any `.hwp` or `.hwpx` file in Finder, File Explorer, or your Linux file manager. HOP launches automatically and opens the file.
+  </Card>
+  <Card title="Drag and drop" icon="hand">
+    Drag one or more files from your file manager onto an open HOP window. HOP opens each file in its own window.
+  </Card>
+  <Card title="File menu" icon="file">
+    Inside HOP, choose **File → Open** or press the keyboard shortcut to pick a file using the native OS file dialog.
+  </Card>
+  <Card title="Recent documents" icon="clock">
+    Choose **File → Recent Documents** to reopen a file you worked on before without navigating your file system.
+  </Card>
+</CardGroup>
+
+## Keyboard shortcut
+
+<Tabs>
+  <Tab title="macOS">
+    Press `Cmd+O` to open the file picker dialog.
+  </Tab>
+  <Tab title="Windows / Linux">
+    Press `Ctrl+O` to open the file picker dialog.
+  </Tab>
+</Tabs>
+
+## What happens when a file opens
+
+<Steps>
+  <Step title="HOP reads and parses the file">
+    The Rust document core reads the file from disk and parses the HWP or HWPX binary or package format. Unknown objects that HOP does not yet fully support are stored in a preservation area so they survive a save round-trip intact.
+  </Step>
+  <Step title="The first page renders immediately">
+    HOP renders the first page as an SVG and displays it straight away. You can start reading or editing before the rest of the document finishes loading.
+  </Step>
+  <Step title="Remaining pages load in the background">
+    For longer documents, HOP continues paginating in the background. A progress indicator appears while this work is in progress.
+  </Step>
+</Steps>
+
+## Opening multiple files
+
+Each file opens in its own independent editor window. There is no limit on how many documents you can have open at the same time; memory is the practical constraint.
+
+If HOP is already running and you double-click a file in your file manager, the file opens in the existing HOP instance as a new window rather than launching a second copy of the app. See [Multiple windows](/guides/multiple-windows) for more details.
+
+<Note>
+  Very large documents (100 MB or more) may take a few seconds before the first page appears. HOP will always show a loading state rather than a blank or frozen window.
+</Note>

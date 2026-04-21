@@ -1,0 +1,71 @@
+---
+title: "Bypassing Windows SmartScreen warning when installing HOP"
+description: "Why Windows SmartScreen flags the HOP installer, how to verify the download and proceed safely, and the plan for code signing in future releases."
+---
+
+When you download and run the HOP Windows installer (`HOP-windows-x64.msi`), Windows SmartScreen may show a blue or grey dialog saying "Windows protected your PC" or "This app isn't commonly downloaded." This page explains why that warning appears, how to verify that the file you downloaded is genuine, and how to proceed with installation.
+
+<Warning>
+The SmartScreen warning is a **reputation-based notice**, not a virus detection result. Windows Defender and other antivirus tools scan the file independently. SmartScreen shows this warning for any new or unsigned executable that has not yet built up a download history with Microsoft, regardless of whether the file contains malware.
+</Warning>
+
+## Why the warning appears
+
+SmartScreen evaluates executables against two criteria: a valid Authenticode code-signing certificate and the reputation history of that certificate. HOP Windows builds are currently **unsigned** — code signing has not yet been configured for the Windows release pipeline. Without a trusted certificate, SmartScreen has no reputation data for the installer and displays the warning as a precaution.
+
+This is the same warning that appears for any new open-source project distributing a Windows installer before it has acquired signing infrastructure. macOS builds are already signed and notarized through Apple, so you will not see an equivalent warning on macOS.
+
+## Verifying your download
+
+Before proceeding, confirm that the file you downloaded matches the checksum published on GitHub Releases. Every HOP release includes a `SHA256SUMS.txt` file alongside the installers.
+
+<Steps>
+  <Step title="Open PowerShell">
+    Press `Win+X` and choose **Windows PowerShell** or **Terminal**, or search for **PowerShell** in the Start menu.
+  </Step>
+  <Step title="Compute the SHA256 checksum">
+    Run the following command, replacing the path with the location where you saved the installer:
+
+    ```powershell
+    Get-FileHash HOP-windows-x64.msi -Algorithm SHA256
+    ```
+
+    PowerShell prints a `Hash` value — a long string of hexadecimal characters.
+  </Step>
+  <Step title="Compare against SHA256SUMS.txt">
+    Open the [HOP GitHub Releases page](https://github.com/golbin/hop/releases/latest) and download `SHA256SUMS.txt`. Find the line for `HOP-windows-x64.msi` and confirm it matches the hash PowerShell printed. If the hashes match, the file is the original release artifact and has not been tampered with.
+  </Step>
+</Steps>
+
+## Bypassing the SmartScreen warning
+
+Once you have verified the checksum and are satisfied the file is genuine, follow these steps to install HOP:
+
+<Steps>
+  <Step title="Locate the blocked file in the Edge download bar">
+    If you downloaded in Microsoft Edge, look for the download bar at the bottom or top of the window. The installer will show a warning icon. Click the **...** (more options) menu next to the file name.
+  </Step>
+  <Step title="Select Keep">
+    In the menu that appears, choose **Keep**. Edge may ask you to confirm on a second screen.
+  </Step>
+  <Step title="Verify the publisher details">
+    A SmartScreen confirmation screen appears. Review the **Publisher** name and the **File name** (`HOP-windows-x64.msi`) to confirm they match what you expect. If something looks wrong — for example, an unexpected publisher name — do not proceed and report it on [GitHub](https://github.com/golbin/hop/issues).
+  </Step>
+  <Step title="Run the installer">
+    Click **Run anyway** (or **Keep anyway** if Edge is still showing the download confirmation). The HOP installer will launch normally.
+  </Step>
+</Steps>
+
+<Note>
+If you downloaded using a browser other than Edge, the exact steps differ. In Chrome, click the warning icon in the download shelf and choose **Keep**. In Firefox, the file downloads without a SmartScreen prompt in the browser, but Windows may still show the warning when you double-click the installer — click **More info → Run anyway** on the SmartScreen dialog.
+</Note>
+
+## What about Windows Defender?
+
+Windows Defender and other antivirus tools scan the file based on its content, not its signature. The SmartScreen warning does not mean Defender has detected a threat. You can right-click the installer and choose **Scan with Microsoft Defender** if you want an explicit clean result before running.
+
+## Status: Windows code signing is planned
+
+Windows Authenticode code signing is planned for a future HOP release. Once a signed installer has built up enough download reputation with Microsoft, the SmartScreen warning will stop appearing automatically. In the meantime, the SHA256 checksum verification above is the reliable way to confirm authenticity.
+
+macOS builds are already signed with a Developer ID certificate and notarized by Apple, which is why macOS users do not see an equivalent Gatekeeper warning.

@@ -1,0 +1,61 @@
+---
+title: "Windows Authenticode signing for HOP desktop installers"
+description: "Current Windows signing status, SmartScreen behavior for unsigned installers, and how to configure Authenticode signing for HOP release builds."
+---
+
+Windows does not block unsigned applications the way macOS Gatekeeper does, but Microsoft Defender SmartScreen uses a reputation system to warn users when a newly published installer has not yet accumulated enough download history or lacks a trusted code signature. HOP's Windows builds are currently unsigned. Users who download `HOP-windows-x64.msi` from a fresh release may see a SmartScreen warning before installation.
+
+<Note>
+Windows code signing is planned for a future HOP release. The workflow infrastructure is already in place — adding a `bundle.windows.signCommand` to `tauri.conf.json` and the corresponding secrets to the repository is all that is needed to activate it.
+</Note>
+
+## What SmartScreen is telling users
+
+The "Windows protected your PC" or "This app isn't commonly downloaded" prompt is a **reputation-based warning**, not a malware detection result. It means the installer either has no Authenticode signature, or the certificate used does not yet have accumulated reputation in SmartScreen's database. It is a common and expected experience for newly released, unsigned open-source installers.
+
+Users who encounter this prompt can open the HOP troubleshooting guide at [/troubleshooting/windows-smartscreen](/troubleshooting/windows-smartscreen) for step-by-step instructions on safely proceeding past the warning.
+
+## Signing options
+
+When Windows signing is implemented, the following approaches work with Tauri's `bundle.windows.signCommand`:
+
+| Option | Notes |
+| --- | --- |
+| EV certificate | Best path for establishing SmartScreen reputation quickly; typically requires a hardware token from the certificate vendor |
+| Azure Trusted Signing | Works with `signtool` or the Trusted Signing CLI in CI; well-suited for automated pipelines without hardware requirements |
+| Custom `signCommand` | Configure any signing provider by setting `bundle.windows.signCommand` in `tauri.conf.json` to the appropriate command and arguments |
+
+Signing is activated by adding `bundle.windows.signCommand` to the `plugins.bundle.windows` section of `apps/desktop/src-tauri/tauri.conf.json`:
+
+```json
+{
+  "bundle": {
+    "windows": {
+      "signCommand": "path/to/sign-tool.exe sign /params ..."
+    }
+  }
+}
+```
+
+## Azure Trusted Signing secrets
+
+The release workflow already exposes slots to pass Azure credentials into Tauri build steps. If you adopt Azure Trusted Signing, add the following secrets to the repository under **Settings → Secrets and variables → Actions**:
+
+| Secret | Purpose |
+| --- | --- |
+| `AZURE_CLIENT_ID` | Microsoft Entra application client ID |
+| `AZURE_CLIENT_SECRET` | Client secret for the Entra application |
+| `AZURE_TENANT_ID` | Tenant ID for the Azure subscription |
+
+Additional account or profile secrets required by your specific signing provider should be added alongside these and referenced from the `signCommand` you configure.
+
+## Current user guidance
+
+Until signing is in place, users who see SmartScreen warnings can:
+
+1. In the Edge download bar, click the `...` menu on the blocked `HOP-windows-x64.msi` file.
+2. Select **Keep**.
+3. If a secondary confirmation screen appears, verify the publisher name and filename, then choose to keep the file.
+4. Optionally, compare the downloaded file's SHA-256 checksum against `SHA256SUMS.txt` in the GitHub Release to confirm the file was not tampered with.
+
+This is a temporary workaround. Authenticode signing is the correct long-term solution for eliminating the warning.

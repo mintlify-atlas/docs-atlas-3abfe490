@@ -1,0 +1,88 @@
+---
+title: "Exporting HWP and HWPX Files to PDF Using HOP's Pipeline"
+description: "Export HWP and HWPX documents to PDF in HOP using a pure Rust pipeline with font embedding, page range selection, and a progress indicator."
+---
+
+HOP exports documents to PDF using a pure Rust pipeline built into the app — no system PDF printer, no intermediate application. Fonts used in the document are subset and embedded in the output file, which means the PDF looks correct on any device regardless of whether the reader has the original fonts installed.
+
+## Starting an export
+
+Choose **File → Export as PDF**. HOP opens a file picker where you choose where to save the PDF, and optionally lets you select a page range before the export begins.
+
+## Export options
+
+<CardGroup cols={2}>
+  <Card title="All pages" icon="file-lines">
+    By default HOP exports every page in the document. No range configuration is needed.
+  </Card>
+  <Card title="Page range" icon="list-ol">
+    Specify a start page, an end page, or both to export a subset of the document.
+  </Card>
+  <Card title="Font embedding" icon="font">
+    Fonts are subset and embedded automatically. The setting is always on and cannot be turned off.
+  </Card>
+  <Card title="Open after export" icon="arrow-up-right-from-square">
+    Tick the option to have HOP open the finished PDF in your system's default PDF viewer as soon as the export completes.
+  </Card>
+</CardGroup>
+
+## How the export pipeline works
+
+The PDF is produced entirely within HOP's Rust layer, using a chain of open-source libraries:
+
+<Steps>
+  <Step title="Freeze the document revision">
+    HOP locks the current document state so that any edits you make during the export do not affect the output.
+  </Step>
+  <Step title="Render each page to SVG">
+    The document core renders every page in the requested range to an SVG string using the same rendering engine used for on-screen display.
+  </Step>
+  <Step title="Apply font fallbacks">
+    HOP patches common Korean font names in the SVG output to add cross-platform fallback families, ensuring fonts resolve correctly on macOS and Linux.
+  </Step>
+  <Step title="Parse and convert with usvg and svg2pdf">
+    Each SVG is parsed and normalised by `usvg` (resolving font references against system fonts), then converted to a PDF chunk by `svg2pdf`. Font data is embedded during this step.
+  </Step>
+  <Step title="Assemble the final document">
+    For multi-page exports, `pdf-writer` assembles all page chunks into a single valid PDF document with a shared page tree.
+  </Step>
+  <Step title="Write atomically">
+    The finished PDF is written to the target path using the same atomic rename approach as document saves, so a failed export cannot leave a corrupt file behind.
+  </Step>
+</Steps>
+
+## Progress indicator
+
+A progress indicator appears in the status bar while the export is running. It shows the current phase (rendering, writing) and how many pages have been processed. The UI remains responsive during export; you can continue reading the document while HOP works.
+
+## The `export_pdf` Tauri command
+
+For automation or integration work, the underlying Tauri command is:
+
+```typescript
+invoke('export_pdf', {
+  docId: string,       // document session ID returned by open_document
+  targetPath: string,  // absolute path ending in .pdf
+  pageRange: {         // optional; omit to export all pages
+    start?: number,    // 0-indexed, inclusive
+    end?: number,      // 0-indexed, inclusive
+  } | null,
+  openAfter: boolean,  // open in system viewer when done
+})
+```
+
+The command returns a `jobId` string. Progress events are emitted on the `hop-job-progress` Tauri event channel with the shape:
+
+```typescript
+{
+  jobId: string,
+  phase: 'start' | 'render' | 'write' | 'done',
+  done: number,
+  total: number,
+  message: string,
+}
+```
+
+<Note>
+  Font embedding relies on fonts being available on the machine running HOP. If a document uses a font that is not installed, HOP substitutes a fallback and the PDF may look slightly different from the original. See [Font troubleshooting](/troubleshooting/fonts) for details.
+</Note>

@@ -1,0 +1,78 @@
+---
+title: "Troubleshooting font issues in HWP and HWPX documents"
+description: "How HOP resolves document fonts, what happens when a font is missing, and how to get better Korean font coverage on Linux and macOS."
+---
+
+HWP and HWPX documents store the names of the fonts they use but do not embed the font files themselves. When you open a document, HOP looks for those fonts on your system and in its own bundled font library. If a font cannot be found, HOP substitutes a fallback font and keeps the document readable — but the layout may differ slightly from what the original author saw.
+
+## How HOP resolves fonts
+
+HOP follows a fixed resolution order for every font name a document requests:
+
+1. **OS-installed fonts** — fonts you have installed through System Preferences, Windows Settings, or your Linux package manager.
+2. **Bundled open-license fonts** — fonts shipped inside the HOP application bundle under open licenses, used when a matching system font is not found.
+3. **Substitution** — if neither of the above produces a match, HOP maps the requested font to a visually close fallback from the bundled set.
+
+<Note>
+The same font resolution map is shared by the document renderer and the PDF export pipeline, so what you see on screen is exactly what gets embedded in the exported PDF.
+</Note>
+
+## Platform notes
+
+### macOS
+
+HOP uses macOS system fonts first, then the bundled fallbacks. Most Korean documents render well if you have the system font set installed. Installing **Noto CJK** fonts via Homebrew (`brew install font-noto-sans-cjk`) gives you broader coverage for less common typeface names.
+
+### Windows
+
+HOP prefers Korean fonts that are already installed in Windows (for example, Malgun Gothic). If you opened documents in Hangul Office before, the required fonts are likely already present. If not, downloading and installing a Korean font pack from Microsoft or Google gives HOP more choices before it falls back.
+
+### Linux
+
+Linux systems typically ship without Korean fonts pre-installed. HOP's bundled fonts cover common cases, but installing the Noto CJK family gives the most reliable results.
+
+<Tip>
+On Linux and macOS, install the **Noto CJK** font family for the broadest Korean font coverage. On most Debian/Ubuntu systems: `sudo apt install fonts-noto-cjk`. On Fedora: `sudo dnf install google-noto-cjk-fonts`.
+</Tip>
+
+## When a font is missing
+
+If HOP cannot resolve a font after exhausting all options, it substitutes a fallback font and flags the missing font in the document's status area or info panel. The document remains readable and editable; however, the layout may reflow slightly because the fallback font has different character metrics.
+
+<Warning>
+A missing font affects the visual rendering only. HOP preserves the original font name in the document file, so the font reference is not lost when you save. If the font is later installed on the system, reopening the document will use it automatically.
+</Warning>
+
+## PDF export and fonts
+
+When you export to PDF, HOP uses the fonts that were actually used to render the document — including any fallbacks — not the font names stored in the document file. HOP subset-embeds those fonts directly into the PDF, so the exported file looks identical to what you saw in HOP and does not require the reader to have any fonts installed.
+
+This means:
+
+- If a font was substituted, the PDF will reflect the substituted font, not the original.
+- The PDF is self-contained and portable across any device.
+- Font embedding is on by default and cannot be turned off in the current release.
+
+## Frequently asked questions
+
+<AccordionGroup>
+  <Accordion title="Why does my document look different from what the original author sent me?">
+    The most common cause is a missing font. The original author had a font installed that you do not have. HOP has substituted a fallback font, which has slightly different character widths and spacing, causing the text to reflow. Install the missing font (shown in the status area) and reopen the document to restore the original layout.
+  </Accordion>
+
+  <Accordion title="Where can I see which fonts are missing?">
+    Open the document and check the status area at the bottom of the window or the document info panel. Any font that HOP could not resolve is listed there by name.
+  </Accordion>
+
+  <Accordion title="Can I add fonts so HOP finds them?">
+    Yes. Install the font through your operating system's normal font installation method — System Preferences on macOS, **Settings → Personalization → Fonts** on Windows, or your package manager on Linux. HOP reads system fonts at startup, so restart HOP after installing new fonts to pick them up.
+  </Accordion>
+
+  <Accordion title="Will the missing font warning go away after I install the font?">
+    Yes. Close the document, install the font at the OS level, restart HOP, and reopen the document. HOP will find the font during resolution and the warning will no longer appear.
+  </Accordion>
+
+  <Accordion title="My PDF looks different from the document on screen — is that a font issue?">
+    If the PDF looks the same as the on-screen view in HOP, the font pipeline is working correctly. If the PDF looks different from the original HWP file you received, it is likely because a font was substituted during rendering. Install the missing font, reopen the document, and re-export the PDF.
+  </Accordion>
+</AccordionGroup>

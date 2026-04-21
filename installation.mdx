@@ -1,0 +1,105 @@
+---
+title: "Download and install HOP on macOS, Windows, and Linux"
+description: "Step-by-step instructions for installing HOP on every supported platform, including file association setup and platform-specific notes."
+---
+
+HOP distributes pre-built binaries for macOS, Windows, and Linux. There is no package manager setup or build step required — download the installer for your platform, run it, and HOP is ready. File associations for `.hwp` and `.hwpx` are registered automatically during installation so you can open documents directly from your file manager.
+
+## Download
+
+<CardGroup cols={2}>
+  <Card title="macOS Apple Silicon" icon="apple" href="https://github.com/golbin/hop/releases/latest/download/HOP-macos-arm64.dmg">
+    HOP-macos-arm64.dmg — for M1, M2, M3, and M4 Macs. Signed and notarized.
+  </Card>
+  <Card title="macOS Intel" icon="apple" href="https://github.com/golbin/hop/releases/latest/download/HOP-macos-x64.dmg">
+    HOP-macos-x64.dmg — for Intel-based Macs. Signed and notarized.
+  </Card>
+  <Card title="Windows x64" icon="windows" href="https://github.com/golbin/hop/releases/latest/download/HOP-windows-x64.msi">
+    HOP-windows-x64.msi — MSI installer for 64-bit Windows 10 and 11.
+  </Card>
+  <Card title="Linux x64" icon="linux" href="https://github.com/golbin/hop/releases/latest/download/HOP-linux-x64.AppImage">
+    HOP-linux-x64.AppImage — portable AppImage for x86-64 Linux distributions.
+  </Card>
+</CardGroup>
+
+All releases, including previous versions, are available on [GitHub Releases](https://github.com/golbin/hop/releases).
+
+## Installation steps
+
+<Tabs>
+  <Tab title="macOS">
+    The macOS build is a signed and notarized DMG, so no security warnings appear during installation.
+
+    1. Download the correct DMG for your Mac:
+       - **Apple Silicon (M1/M2/M3/M4):** `HOP-macos-arm64.dmg`
+       - **Intel:** `HOP-macos-x64.dmg`
+    2. Open the downloaded `.dmg` file. A Finder window appears with the HOP app icon.
+    3. Drag **HOP** into the **Applications** folder shortcut in the same window.
+    4. Eject the disk image and open HOP from **Applications** or **Launchpad**.
+
+    On first launch, macOS may show a dialog asking whether you want to open an app downloaded from the internet. Click **Open**.
+
+    <Tip>
+      Not sure which chip your Mac has? Go to **Apple menu → About This Mac**. If it shows "Apple M" followed by a number, you have Apple Silicon. If it shows "Intel Core", download the Intel DMG.
+    </Tip>
+  </Tab>
+  <Tab title="Windows">
+    The Windows MSI installer sets up HOP and registers file associations in one step.
+
+    1. Download `HOP-windows-x64.msi`.
+    2. If Microsoft Edge or Windows Security shows a warning that the file "isn't commonly downloaded", click the **`...`** (More) menu next to the warning and select **Keep**.
+    3. Double-click the downloaded `.msi` file to run the installer.
+    4. Follow the installer prompts. HOP is installed to `Program Files` by default.
+    5. Launch HOP from the Start menu or by double-clicking any `.hwp` or `.hwpx` file.
+
+    <Warning>
+      **Windows SmartScreen warning:** The Windows build is not yet code-signed with a commercial certificate, so Windows Defender SmartScreen may show a blue "Windows protected your PC" screen when you first run the installer. Click **More info** and then **Run anyway** to proceed.
+
+      See [Windows SmartScreen](/troubleshooting/windows-smartscreen) for a full explanation and step-by-step screenshots.
+    </Warning>
+  </Tab>
+  <Tab title="Linux">
+    HOP ships as a self-contained AppImage that runs on most x86-64 Linux distributions without installation.
+
+    1. Download `HOP-linux-x64.AppImage`.
+    2. Open a terminal and make the file executable:
+
+    ```bash
+    chmod +x ~/Downloads/HOP-linux-x64.AppImage
+    ```
+
+    3. Run HOP:
+
+    ```bash
+    ~/Downloads/HOP-linux-x64.AppImage
+    ```
+
+    You can also right-click the AppImage in your file manager, open **Properties → Permissions**, and tick **Allow executing file as program**, then double-click to launch.
+
+    <Tip>
+      Move the AppImage to a permanent location (such as `~/.local/bin/` or `~/Applications/`) before running it so your file associations and desktop entry point to a stable path.
+    </Tip>
+
+    **File associations on Linux**
+
+    AppImage does not automatically register file associations the way a `.deb` or system package does. To associate `.hwp` and `.hwpx` files with HOP, you can use your desktop environment's "Open with" option: right-click any `.hwp` file → **Open With → Other Application** → navigate to the AppImage → tick **Set as default**.
+  </Tab>
+</Tabs>
+
+## File associations
+
+When HOP is installed, it registers itself as the default handler for `.hwp` and `.hwpx` files on macOS and Windows. After installation you can open any HWP or HWPX document by double-clicking it in Finder or Explorer — no need to launch HOP first.
+
+On Linux, see the AppImage instructions above for how to set up file associations manually.
+
+## System requirements
+
+| Platform | Minimum requirement |
+|---|---|
+| macOS | macOS 12 Monterey or later |
+| Windows | Windows 10 64-bit or later |
+| Linux | Ubuntu 22.04, Debian 12, Fedora 40, or equivalent (webkit2gtk required) |
+
+## Next steps
+
+Once HOP is installed, follow the [Quickstart](/quickstart) to open your first document.

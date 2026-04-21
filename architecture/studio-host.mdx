@@ -1,0 +1,180 @@
+---
+title: 'Studio-Host: HOP TypeScript Overlay for rhwp-Studio'
+description: 'How apps/studio-host uses Vite aliases to shadow rhwp-studio modules, what HOP overrides, the build pipeline, and the dev server configuration.'
+---
+
+`apps/studio-host` is HOP's TypeScript layer that adapts the upstream `rhwp-studio` web editor for the Tauri desktop environment. It does not fork `rhwp-studio` — instead, it uses Vite path aliases to shadow specific modules at their original import paths. Upstream code that is not shadowed runs unchanged. This keeps the diff between HOP and upstream small, and means that most upstream updates require only a submodule pointer bump and small compatibility adjustments.
+
+## How shadowing works
+
+`rhwp-studio` imports its own modules using paths like `@/core/bridge-factory` or `@/command/commands/file`. Vite's `resolve.alias` configuration maps these paths to either the upstream source (under `third_party/rhwp/packages/rhwp-studio/src`) or HOP's own override files (under `apps/studio-host/src`). HOP files take precedence when a matching path exists.
+
+The result: from any upstream module's perspective, importing `@/core/bridge-factory` works exactly as before. It simply resolves to HOP's version rather than the upstream one.
+
+```typescript
+// apps/studio-host/vite.config.ts (simplified)
+resolve: {
+  alias: {
+    '@': path.resolve(__dirname, 'src'),  // HOP overrides first
+    // upstream paths fall through to third_party/rhwp/...
+  }
+}
+```
+
+This pattern means HOP never needs to carry a fork of `rhwp-studio`. Upstream improvements — new editor features, bug fixes, rendering improvements — flow in automatically when the submodule pointer is advanced, as long as the override interfaces remain compatible.
+
+## HOP-owned override modules
+
+The following modules are owned by HOP and live under `apps/studio-host/src/`. Each one shadows the corresponding upstream module at the same import path.
+
+### `core/bridge-factory`
+
+Selects between `TauriBridge` and the upstream `WasmBridge` at runtime. Detection is based on the presence of `__TAURI_INTERNALS__` in `window`, which Tauri injects into the webview context.
+
+```typescript
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export function createBridge(): WasmBridge {
+  if (isTauriRuntime()) {
+    return new TauriBridge();
+  }
+  return new WasmBridge();
+}
+```
+
+This factory is called once at app startup. The bridge instance is then passed down to all components that need document operations.
+
+### `core/tauri-bridge`
+
+Implements the `DesktopBridgeApi` interface by routing every document operation through Tauri IPC. `TauriBridge` extends `WasmBridge` so that upstream rendering code still works — the WASM layer handles SVG rendering while the Tauri layer owns persistence.
+
+Key responsibilities:
+
+- Tracking `docId`, `sourcePath`, `sourceFormat`, `revision`, and `dirty` in TypeScript to mirror the Rust session state.
+- Calling `open_document_with_bytes` at open time so both the Rust session and the WASM rendering engine are loaded in one round trip.
+- Implementing the external-modification confirmation flow before overwrite saves.
+- Updating the browser tab title (`document.title`) with dirty-state indicator.
+
+### `core/desktop-events`
+
+Sets up Tauri event listeners after the app boots. Listens for:
+
+| Event | Source | Action |
+|---|---|---|
+| `hop-menu-command` | Native menu | Dispatches the menu command ID to `CommandDispatcher` |
+| `hop-open-paths` | Single-instance / drag-drop | Opens the most recent supported document path |
+| `hop-job-progress` | PDF export pipeline | Updates the status bar message |
+| `tauri://drag-enter` | OS drag gesture | Highlights the drop target |
+| `tauri://drag-leave` | OS drag gesture | Removes drop highlight |
+| `tauri://drag-drop` | OS drag gesture | Removes drop highlight (actual open handled by `hop-open-paths`) |
+| `onCloseRequested` | Window close button | Runs unsaved-changes confirmation before destroying the window |
+
+At startup, `setupDesktopEvents` also calls `take_pending_open_paths` to drain any files queued before the webview was ready.
+
+### `core/font-loader`
+
+Loads bundled open-license Korean web fonts from the Tauri asset server. At startup, it:
+
+1. Detects which fonts are already available via the OS using `document.fonts.check`.
+2. Registers `@font-face` rules for all fonts in `FONT_LIST`.
+3. Loads only the fonts needed for the current document (plus two critical fallbacks: `함초롬바탕` and `함초롬돋움`) that are not already provided by the OS.
+
+This avoids loading all fonts on startup. Documents that use only OS fonts start immediately with no web font round trips.
+
+### `command/commands/file`
+
+Wires file operations (Open, Save, Save As, Export PDF, Print, Reveal in Folder) to `TauriBridge`. These commands are dispatched from the native menu via `hop-menu-command` events and from the `rhwp-studio` toolbar.
+
+### `command/shortcut-map`
+
+Overrides the keyboard shortcut map with HOP-specific bindings. Ensures that `Cmd/Ctrl+S` triggers the desktop save flow rather than the upstream web demo handler.
+
+### `ui/dialog`
+
+HOP dialog components used for unsaved-changes confirmation, external modification warnings, and export error messages. These components are wired to Tauri's dialog plugin rather than browser `window.confirm`.
+
+### `ui/toolbar`
+
+Overrides the toolbar to expose desktop-only actions (Export PDF, Reveal in Folder, Print) and to hide web-demo-specific controls that do not apply on the desktop.
+
+### `ui/custom-select`
+
+Custom select styling adjusted for HOP's visual theme.
+
+### `ui/print-dialog`
+
+Prepares the webview for print by rendering all pages before invoking `print_webview`. This ensures the OS print dialog receives a fully rendered document rather than a partially loaded webview.
+
+### `styles/*` and `style.css`
+
+HOP-specific CSS overrides applied on top of the upstream `rhwp-studio` stylesheet. Scoped to avoid breaking upstream component styles.
+
+### `main.ts`
+
+App bootstrap entry point. Shadows the upstream `main.ts` to call `setupDesktopEvents` and `createBridge` in the correct order. This override will be reduced or removed when upstream `rhwp-studio` exposes smaller lifecycle hooks that HOP can subscribe to without replacing the entire bootstrap.
+
+### `vite-env.d.ts`
+
+Type declarations that align HOP's TypeScript environment with the published `@rhwp/core` package types and the upstream WASM import boundary.
+
+## Build pipeline
+
+The studio-host build is a standard Vite TypeScript build:
+
+```bash
+pnpm run build:studio
+```
+
+Output goes to `apps/studio-host/dist`. Tauri is configured to serve this directory as `frontendDist` in the desktop app bundle, so the built assets are embedded in the final application binary.
+
+<Tip>
+When Tauri bundles the app for release, it reads `frontendDist` at build time and embeds all assets. There is no runtime web server in the shipped application — the frontend is served from the Tauri asset protocol.
+</Tip>
+
+## Dev server
+
+During development, the studio-host Vite dev server runs on `localhost:7700`. The address is bound to localhost only — it is not reachable from other machines on the network.
+
+```bash
+# Start the Vite dev server on localhost:7700
+pnpm --filter @golbin/hop-studio-host dev
+
+# Start both the Vite dev server and Tauri dev mode together
+pnpm --filter hop-desktop dev
+```
+
+Tauri's dev configuration points `devUrl` to `http://localhost:7700` so the desktop window loads the live-reloading dev server rather than the bundled dist.
+
+<Warning>
+The dev server binds only to `127.0.0.1`. Do not change this to `0.0.0.0` or expose it to a network interface. The dev server has no authentication and serves the full studio UI with access to the Tauri IPC bridge.
+</Warning>
+
+## Updating the upstream submodule
+
+When `third_party/rhwp` is updated, check each HOP override for compatibility:
+
+1. **Type breakage** — upstream `rhwp-studio` may rename or add parameters to interfaces that HOP overrides implement. Check `TauriBridge` against the updated `WasmBridge` base class.
+2. **Import path changes** — if upstream moves a module that HOP shadows, the Vite alias needs updating.
+3. **New lifecycle hooks** — upstream may add smaller bootstrap hooks that allow HOP to reduce its `main.ts` override scope.
+4. **Rendering changes** — SVG output from `DocumentCore` may change in ways that affect how `TauriBridge.openDocumentByPath` syncs the WASM layer.
+
+Run the full validation suite after any upstream update:
+
+```bash
+RUN_CHECKS=1 scripts/update-upstream.sh
+```
+
+The script runs `pnpm run build:studio`, `cargo test`, and `cargo clippy` to catch integration breakage before committing the new submodule pointer.
+
+## Ownership summary
+
+<CardGroup cols={2}>
+  <Card title="HOP owns" icon="lock">
+    All files under `apps/studio-host/src/`. These are the authoritative implementations for desktop runtime, file I/O, event routing, and UI overrides.
+  </Card>
+  <Card title="Upstream owns" icon="arrow-up-right">
+    Everything under `third_party/rhwp/`. Never modify these files for HOP product work. Upstream changes flow in through `scripts/update-upstream.sh`.
+  </Card>
+</CardGroup>

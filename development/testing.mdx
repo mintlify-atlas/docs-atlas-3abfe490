@@ -1,0 +1,157 @@
+---
+title: "Testing HOP: Automated and Manual Verification"
+description: "Run HOP's full test suite — upstream script tests, Vitest TypeScript tests, Rust cargo tests, clippy, and manual cross-platform smoke tests."
+---
+
+HOP has four automated test surfaces — an upstream script test, a TypeScript Vitest suite, a Rust cargo test suite, and Rust clippy — plus a manual smoke test checklist for cross-platform and release changes. Run the most focused suite for your change first, then widen to the full suite before merging.
+
+## Test commands
+
+### Full suite
+
+Run all automated tests in sequence (upstream script test, then studio host Vitest, then desktop Rust tests):
+
+```bash
+pnpm test
+```
+
+This is equivalent to running the three focused commands below in order. Use it as a final gate before opening a pull request.
+
+### Focused commands
+
+<CodeGroup>
+
+```bash Upstream script test
+pnpm run test:upstream
+```
+
+```bash Studio host TypeScript
+pnpm run test:studio
+```
+
+```bash Desktop Rust tests
+pnpm run test:desktop
+```
+
+</CodeGroup>
+
+### Linting and build checks
+
+<CodeGroup>
+
+```bash Rust clippy
+pnpm run clippy:desktop
+```
+
+```bash Studio host build
+pnpm run build:studio
+```
+
+```bash Debug app bundle
+pnpm --filter hop-desktop tauri build --debug --bundles app
+```
+
+</CodeGroup>
+
+## What each check covers
+
+<AccordionGroup>
+  <Accordion title="pnpm run test:upstream">
+    Runs `tests/update-upstream.test.mjs` with Node's built-in test runner. This suite validates the behavior of `scripts/update-upstream.sh` — checking that it correctly updates the submodule pointer, respects the `UPSTREAM_BRANCH` environment variable, and exits with a non-zero status when checks fail.
+
+    Run this whenever you modify `scripts/update-upstream.sh` or `tests/update-upstream.test.mjs`.
+  </Accordion>
+  <Accordion title="pnpm run test:studio">
+    Runs Vitest against `apps/studio-host`. These tests cover the TypeScript overlay modules: the Tauri bridge, desktop event routing, font loader, file commands, and other units that can be tested without a live Tauri process.
+
+    Run this whenever you change files in `apps/studio-host/src/`.
+  </Accordion>
+  <Accordion title="pnpm run test:desktop">
+    Runs `cargo test` in `apps/desktop/src-tauri`. These tests cover Rust units: document session management, atomic save logic, PDF export helpers, and any other pure Rust behavior that does not require a running Tauri runtime.
+
+    Run this whenever you change files in `apps/desktop/src-tauri/src/`.
+  </Accordion>
+  <Accordion title="pnpm run clippy:desktop">
+    Runs `cargo clippy -- -D warnings` in `apps/desktop/src-tauri`. All clippy warnings are treated as errors. This catches common Rust mistakes, unnecessary clones, unused imports, and style issues before they reach review.
+
+    Run this alongside `test:desktop` on any Rust change.
+  </Accordion>
+  <Accordion title="pnpm run build:studio">
+    Runs `tsc && vite build` in `apps/studio-host`. This verifies that the TypeScript compiles cleanly and that Vite can bundle the overlay without errors. It also regenerates the static assets that the Tauri webview serves.
+
+    Run this whenever you change `apps/studio-host/` and before running a full Tauri build.
+  </Accordion>
+  <Accordion title="pnpm --filter hop-desktop tauri build --debug --bundles app">
+    Performs a full end-to-end debug build: compiles the Rust backend, bundles the studio host output into the Tauri asset directory, links native plugins, and produces a native application bundle. This is the closest local approximation of a CI release build.
+
+    Run this before merging any change that touches the build configuration, Tauri plugin setup, `Cargo.toml`, or `tauri.conf.json`.
+  </Accordion>
+</AccordionGroup>
+
+## Required checks for upstream updates
+
+Every upstream submodule bump must pass all of the following before merging:
+
+<Steps>
+  <Step title="Install dependencies">
+    ```bash
+    pnpm install --frozen-lockfile
+    ```
+  </Step>
+  <Step title="Build the studio host">
+    ```bash
+    pnpm run build:studio
+    ```
+  </Step>
+  <Step title="Run Rust tests and clippy">
+    ```bash
+    pnpm run test:desktop
+    pnpm run clippy:desktop
+    ```
+  </Step>
+  <Step title="Run all automated tests">
+    ```bash
+    pnpm test
+    ```
+  </Step>
+  <Step title="Produce a debug app bundle">
+    ```bash
+    pnpm --filter hop-desktop tauri build --debug --bundles app
+    ```
+  </Step>
+</Steps>
+
+<Note>
+For public beta or release builds, also run the manual smoke test checklist on at least macOS and one of Windows or Linux before merging.
+</Note>
+
+## Manual smoke test checklist
+
+Cross-platform changes, release changes, and upstream bumps require a manual smoke test in addition to the automated suite. Work through the following scenarios on each target platform:
+
+<CardGroup cols={2}>
+  <Card title="Open HWP/HWPX file" icon="folder-open">
+    Open a `.hwp` file and a `.hwpx` file from the file menu and by double-clicking from the OS file manager. Verify the document renders correctly.
+  </Card>
+  <Card title="Edit and save" icon="floppy-disk">
+    Make a text edit and save with Cmd+S (macOS) or Ctrl+S (Windows/Linux). Verify the file is updated on disk and no data is lost.
+  </Card>
+  <Card title="Save As" icon="file-pen">
+    Use Save As to write the document to a new path. Verify the new file opens correctly and the original is unchanged.
+  </Card>
+  <Card title="PDF export" icon="file-pdf">
+    Export the document as PDF. Verify the output file opens in a PDF viewer and page layout matches the document.
+  </Card>
+  <Card title="Print dialog" icon="printer">
+    Open the print dialog (Cmd/Ctrl+P). Verify it opens, shows correct page options, and can be cancelled without error.
+  </Card>
+  <Card title="Drag and drop" icon="hand">
+    Drag a `.hwp` or `.hwpx` file from the OS file manager onto the HOP window. Verify the document opens.
+  </Card>
+  <Card title="Multiple windows" icon="layout-panel-left">
+    Open two or more documents simultaneously. Verify each window maintains independent document state and that saving in one window does not affect the other.
+  </Card>
+  <Card title="File associations" icon="link">
+    Double-click a `.hwp` file from the OS. Verify HOP opens and displays the document. If HOP is already running, verify the file opens in a new window rather than launching a second process.
+  </Card>
+</CardGroup>

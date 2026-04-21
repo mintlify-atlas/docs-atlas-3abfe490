@@ -1,0 +1,42 @@
+---
+title: "Printing HWP and HWPX Documents from HOP on Any OS"
+description: "Print HWP and HWPX documents from HOP using the native OS print dialog on macOS, Windows, and Linux — no extra drivers or print-to-PDF tools needed."
+---
+
+HOP sends documents to your printer through the operating system's native print dialog. On every supported platform the experience matches what you expect from any other desktop application: you choose your printer, set options like paper size and number of copies, and click print — no extra drivers or third-party tools are needed.
+
+## Opening the print dialog
+
+Choose **File → Print** from the menu. HOP prepares the document layout and then hands off to the OS print dialog.
+
+<Tabs>
+  <Tab title="macOS">
+    The native macOS print panel appears. You can choose a printer, adjust paper size, set the number of copies, and access more options through the expanded panel. Printing to a PDF file is also available from this panel through **Save as PDF** in the **PDF** dropdown.
+  </Tab>
+  <Tab title="Windows">
+    The Windows print dialog appears. Select a printer, configure page settings, and click **Print**. Windows 10 and later also include **Microsoft Print to PDF** in the printer list if you want a PDF output.
+  </Tab>
+  <Tab title="Linux">
+    The GTK print dialog appears. Choose a printer from the list, adjust page range and copies, and click **Print**. The **Print to File** option exports to PDF using the system print-to-file driver.
+  </Tab>
+</Tabs>
+
+## How printing works
+
+HOP uses the Tauri webview print API to trigger printing. When you choose **File → Print**, HOP:
+
+<Steps>
+  <Step title="Prepares the print layout">
+    The current document pages are rendered and staged into a print-ready DOM inside the webview. SVG output from the same rendering engine used for screen display is sanitised and injected.
+  </Step>
+  <Step title="Opens the OS print dialog">
+    The `print_webview` Tauri command calls the native webview's built-in print function, which opens the system print dialog directly without spawning any additional processes.
+  </Step>
+  <Step title="Sends to the printer">
+    Once you confirm in the dialog, the OS takes over and sends the job to your chosen printer using its normal print subsystem.
+  </Step>
+</Steps>
+
+<Note>
+  Because HOP uses the native OS print dialog, printer-specific features like duplex settings, finishing options, and tray selection are all available if your printer driver supports them.
+</Note>

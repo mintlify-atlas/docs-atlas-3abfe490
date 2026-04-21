@@ -1,0 +1,98 @@
+---
+title: 'HOP Project Structure and Codebase Layout'
+description: 'Understand the HOP monorepo layout, pnpm workspace packages, Rust desktop source files, and TypeScript studio-host overlay modules and their responsibilities.'
+---
+
+HOP is organized as a pnpm monorepo with two workspace packages — the Tauri desktop shell and the studio host overlay — plus a read-only upstream submodule for the document engine. Understanding where each concern lives makes it straightforward to find code, add features, and stay within the ownership boundaries that keep upstream updates low-friction.
+
+## Top-level layout
+
+```text
+apps/
+  desktop/       Tauri 2 desktop shell and native Rust code
+  studio-host/   HOP overlay for upstream rhwp-studio
+third_party/
+  rhwp/          read-only upstream submodule (edwardkim/rhwp)
+assets/          icons, fonts, screenshots
+docs/            development, architecture, and release notes
+scripts/         maintenance scripts
+tests/           repository-level tests
+```
+
+The root `package.json` defines the pnpm workspace and the top-level scripts (`pnpm test`, `pnpm run build:studio`, etc.). Neither `apps/desktop` nor `apps/studio-host` is published to npm — both are `"private": true`.
+
+## Ownership rule
+
+<Warning>
+`third_party/rhwp` is a read-only vendor submodule. Never edit files inside it to implement HOP product behavior. All HOP-specific code belongs in `apps/desktop` or `apps/studio-host`.
+</Warning>
+
+This boundary keeps upstream updates simple: bumping the submodule pointer and adjusting a small set of compatibility shims in the overlay is all that is normally required.
+
+## apps/desktop
+
+The `apps/desktop` package (`hop-desktop`) is the Tauri 2 application shell. It owns everything that requires native OS access: file I/O, document sessions, PDF export, printing, window management, and auto-updates.
+
+### Rust source files (`apps/desktop/src-tauri/src/`)
+
+| File | Responsibility |
+|---|---|
+| `commands.rs` | Tauri commands exposed to the webview (open, save, export, print, and related operations) |
+| `state.rs` | `AppState`, `DocumentSession`, and `DocumentSessionManager` — the authoritative in-process document registry |
+| `menu.rs` | Native menu setup and event routing to Tauri commands |
+| `pdf_export.rs` | Rust SVG-to-PDF export pipeline using `svg2pdf`, `usvg`, and `pdf-writer` |
+| `windows.rs` | Window creation, per-window drag-and-drop handling, and single-instance routing |
+| `updates.rs` | Auto-updater logic using `tauri-plugin-updater` |
+| `lib.rs` | Crate entry point — registers plugins, commands, and app state |
+| `main.rs` | Binary entry point |
+
+Key Cargo dependencies include `tauri 2`, `tauri-plugin-single-instance`, `tauri-plugin-store`, `tauri-plugin-updater`, `tauri-plugin-window-state`, `svg2pdf`, `usvg`, `pdf-writer`, and `uuid`.
+
+## apps/studio-host
+
+The `apps/studio-host` package (`@golbin/hop-studio-host`) is the TypeScript layer that sits between the Tauri webview and the upstream `rhwp-studio` document editor. It uses Vite aliases to shadow specific upstream modules with HOP-owned implementations, replacing only what the desktop product requires.
+
+### TypeScript source files (`apps/studio-host/src/`)
+
+**`core/`** — Runtime bridge and platform integration
+
+| File | Responsibility |
+|---|---|
+| `bridge-factory.ts` | Selects and constructs the correct bridge implementation at startup |
+| `tauri-bridge.ts` | Implements the rhwp bridge interface over Tauri IPC |
+| `desktop-events.ts` | Listens for Tauri events (file open, window close, etc.) and forwards them into the editor |
+| `font-loader.ts` | Loads locally bundled fonts instead of fetching them from a remote CDN |
+
+**`command/`** — Command overrides
+
+| File | Responsibility |
+|---|---|
+| `commands/` | File commands (new, open, save, save-as, revert) wired to Tauri IPC |
+| `shortcut-map.ts` | HOP keyboard shortcut map that replaces the upstream default bindings |
+
+**`ui/`** — UI component overrides
+
+| File | Responsibility |
+|---|---|
+| `dialog.ts` | HOP-styled dialog wrapper |
+| `toolbar.ts` | Desktop toolbar adjustments |
+| `custom-select.ts` | Custom select component |
+| `print-dialog.ts` | Print dialog wired to the Tauri print command |
+
+**`styles/`** — Style overrides applied on top of the upstream stylesheet.
+
+**`main.ts`** — Application bootstrap. Overrides the upstream entry point until upstream exposes a smaller bootstrap hook.
+
+**`vite-env.d.ts`** — Type declarations that align `@rhwp/core` and upstream WASM import boundaries.
+
+### Vite alias shadowing
+
+`apps/studio-host` uses Vite aliases to replace upstream `rhwp-studio` modules at build time. When the bundler resolves an import like `rhwp-studio/core/bridge-factory`, the alias redirects it to the HOP-owned version in `src/core/bridge-factory.ts`. This means HOP never patches `third_party/rhwp` directly — overrides live entirely within the overlay package.
+
+## third_party/rhwp
+
+The `rhwp` submodule (upstream: `edwardkim/rhwp`) provides the HWP/HWPX document parser, the collaborative editing engine, and SVG export. HOP treats it as a versioned vendor dependency. See [Upstream rhwp](/development/upstream-rhwp) for the update workflow.
+
+## scripts/ and tests/
+
+`scripts/update-upstream.sh` automates submodule pointer bumps and runs the verification suite. `tests/update-upstream.test.mjs` is a Node test that validates the script's behavior and is run by `pnpm run test:upstream`.

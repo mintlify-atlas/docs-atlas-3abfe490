@@ -1,0 +1,108 @@
+{
+  "projectType": "frontend",
+  "projectName": "HOP",
+  "projectDescription": "HOP (Open HWP) is an open-source desktop application for macOS, Windows, and Linux that opens, edits, saves, and exports HWP/HWPX documents.",
+  "theme": "almond",
+  "primaryColor": "#808080",
+  "lightColor": "#1c1c1b",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "User Guide",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Using HOP",
+            "pages": [
+              "guides/opening-files",
+              "guides/editing",
+              "guides/saving-files",
+              "guides/pdf-export",
+              "guides/printing",
+              "guides/multiple-windows"
+            ]
+          },
+          {
+            "group": "Troubleshooting",
+            "pages": [
+              "troubleshooting/fonts",
+              "troubleshooting/file-compatibility",
+              "troubleshooting/windows-smartscreen"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Developer Guide",
+        "groups": [
+          {
+            "group": "Development",
+            "pages": [
+              "development/setup",
+              "development/project-structure",
+              "development/upstream-rhwp",
+              "development/testing"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/tauri-commands",
+              "architecture/document-session",
+              "architecture/studio-host"
+            ]
+          },
+          {
+            "group": "Release & Deployment",
+            "pages": [
+              "release/build-and-release",
+              "release/macos-signing",
+              "release/windows-signing",
+              "release/auto-updater"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Open and view HWP and HWPX documents on macOS, Windows, and Linux",
+    "Edit documents with native IME support and standard editing operations",
+    "Save and Save As with atomic write (corruption-safe)",
+    "Export to PDF using a pure Rust SVG-to-PDF pipeline with font embedding",
+    "Print via native webview print path",
+    "File associations for .hwp and .hwpx on all supported platforms",
+    "Drag-and-drop file opening and multiple document windows",
+    "Auto-updater via GitHub Releases",
+    "Built on Tauri 2 with Rust document core and TypeScript frontend overlay"
+  ],
+  "publicApiSurface": [
+    "create_document",
+    "open_document(path)",
+    "open_document_with_bytes(path)",
+    "close_document(doc_id)",
+    "save_document(doc_id, expected_revision)",
+    "save_document_as(doc_id, target_path, format, expected_revision)",
+    "save_hwp_bytes(doc_id, bytes, target_path, expected_revision, allow_external_overwrite)",
+    "check_external_modification(doc_id, target_path)",
+    "render_page_svg(doc_id, page_index, revision)",
+    "query_document(doc_id, query, args)",
+    "mutate_document(doc_id, operation, args, expected_revision)",
+    "export_pdf(doc_id, target_path, page_range, open_after)",
+    "export_pdf_from_hwp_bytes(bytes, target_path, page_range, open_after)",
+    "reveal_in_folder(path)",
+    "print_webview(window)",
+    "create_editor_window()",
+    "destroy_current_window(window)",
+    "take_pending_open_paths()"
+  ]
+}

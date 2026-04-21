@@ -1,0 +1,97 @@
+---
+title: 'HOP Architecture Overview: Layered Desktop App Design'
+description: 'Understand how HOP layers rhwp document engine, Tauri Rust core, and studio-host TypeScript overlay to deliver a native HWP/HWPX editor.'
+---
+
+HOP is built from three distinct layers: the upstream `rhwp` document engine, a Tauri 2 Rust core that owns all document state and file I/O, and a TypeScript overlay (`apps/studio-host`) that adapts the upstream `rhwp-studio` UI for desktop use. Understanding how these layers interact — and where ownership boundaries lie — is essential before contributing to any part of the codebase.
+
+## The core architectural decision
+
+The most important design choice in HOP is that **Rust `document_core` is the authoritative document state on the desktop, not the WASM heap**.
+
+Upstream `rhwp` already supports two execution models: a WASM build that runs the document engine entirely in the browser, and a native Rust build that exposes the same `DocumentCore` API to host code. HOP uses the native path. This decision has three direct consequences:
+
+- **No JS/WASM heap copying for large files.** Documents stay in native Rust memory. The frontend receives SVG strings and structured JSON responses, not serialized document blobs.
+- **Save, export, and recovery all read from the same source of truth.** A PDF export and a `Ctrl+S` save operate on identical document state because only Rust ever writes to it.
+- **Atomic save, crash recovery, and external file watching are implemented in Rust**, where filesystem semantics are most reliable across Windows, macOS, and Linux.
+
+## Transport abstraction
+
+`rhwp-studio` communicates with its document engine through an `EditorTransport` interface. Upstream ships a `WasmTransport` that talks to the in-process WASM module. HOP adds a `TauriTransport` — implemented in `apps/studio-host/src/core/tauri-bridge.ts` — that routes every document operation through Tauri IPC instead.
+
+This means the same `rhwp-studio` UI code runs in both the web demo (WASM path) and the HOP desktop app (Tauri path). Switching transport is a single factory decision made at startup in `apps/studio-host/src/core/bridge-factory.ts`.
+
+## Architecture diagram
+
+```text
+rhwp-studio UI (TypeScript)
+  └─ EditorTransport
+       └─ TauriTransport  ←→  Tauri IPC
+
+Tauri Core (Rust)
+  ├─ AppState
+  │   └─ DocumentSessionManager
+  ├─ Commands (open, save, export, print, query, mutate...)
+  └─ Services (parser, serializer, font resolver, pdf exporter)
+
+third_party/rhwp (read-only)
+  ├─ DocumentCore (Rust)
+  └─ rhwp-studio (TypeScript/Vite web editor)
+```
+
+## Ownership boundary
+
+HOP owns two directories. Everything else is either read-only vendor source or build output.
+
+<CardGroup cols={2}>
+  <Card title="apps/desktop" icon="box">
+    Tauri shell, `AppState`, `DocumentSessionManager`, all Tauri commands, PDF export pipeline, window management, file associations, and platform packaging.
+  </Card>
+  <Card title="apps/studio-host" icon="layers">
+    HOP's TypeScript overlay on `rhwp-studio`. Implements `TauriTransport`, desktop event routing, font loading, HOP-specific commands, and UI overrides via Vite aliases.
+  </Card>
+</CardGroup>
+
+`third_party/rhwp` is a read-only submodule. HOP never modifies files under that path. Upstream changes flow in through `scripts/update-upstream.sh` and a submodule pointer bump.
+
+## Data flow for a document open
+
+When a user opens a file, the flow crosses both layers in order:
+
+<Steps>
+  <Step title="Dialog">
+    The frontend calls the Tauri dialog plugin to select a file path. No file bytes touch the frontend at this stage.
+  </Step>
+  <Step title="Tauri command">
+    `TauriBridge` invokes `open_document_with_bytes` — a Tauri command implemented in `apps/desktop/src-tauri/src/commands.rs`. Rust reads the file, parses it with `DocumentCore::from_bytes`, and registers a `DocumentSession` keyed by a UUID.
+  </Step>
+  <Step title="WASM sync">
+    The command returns both the open result metadata and the raw file bytes. `TauriBridge` passes the bytes to the upstream WASM layer (`super.loadDocument`) so the in-browser rendering engine has a local copy for immediate display.
+  </Step>
+  <Step title="Subsequent operations">
+    All mutations, queries, saves, and exports go through Tauri commands that operate on the Rust-side `DocumentSession`. The WASM copy is used for rendering; the Rust copy is the source of truth for save and export.
+  </Step>
+</Steps>
+
+<Note>
+`open_document_with_bytes` returns the file bytes alongside the open result specifically to keep the WASM rendering engine in sync without a second filesystem read. This is distinct from `open_document`, which only registers the session on the Rust side.
+</Note>
+
+## PDF export pipeline
+
+PDF export runs entirely in Rust with no OS print-to-PDF dependency. The pipeline is:
+
+1. Freeze the current document revision.
+2. Render each requested page to an SVG string via `DocumentCore::render_page_svg_native`.
+3. Apply Korean font fallback patches to the SVG output (`add_font_fallbacks`).
+4. Parse each SVG with `usvg` and convert to a PDF chunk with `svg2pdf` (font data embedded here).
+5. For multi-page exports, assemble all page chunks into a single PDF with `pdf-writer`.
+6. Write atomically to the target path.
+
+Progress events are emitted as `hop-job-progress` Tauri events so the frontend can show a progress indicator without blocking.
+
+## Related pages
+
+- [Tauri commands reference](/architecture/tauri-commands) — full list of IPC commands
+- [Document session](/architecture/document-session) — `DocumentSession` struct, save flow, and external modification detection
+- [Studio-host overlay](/architecture/studio-host) — how Vite aliases shadow upstream modules

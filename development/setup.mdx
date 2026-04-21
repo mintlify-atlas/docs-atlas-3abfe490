@@ -1,0 +1,174 @@
+---
+title: 'Setting Up Your HOP Development Environment'
+description: 'Install Rust, Node 24, pnpm, and platform-specific Tauri 2 dependencies, then clone the repository and run HOP in development mode.'
+---
+
+HOP is a Tauri 2 desktop app built with Rust and TypeScript. Before you can run it locally you need a Rust toolchain, Node 24, pnpm (managed through Corepack), and the platform-specific native dependencies that Tauri 2 requires. This page walks you through every step from a clean machine to a running development build.
+
+## Prerequisites
+
+Install the following tools before cloning the repository.
+
+### Node 24 and pnpm
+
+HOP requires **Node 24**. pnpm is the only supported package manager and must be activated through Corepack — do not install it separately with npm or brew.
+
+```bash
+corepack enable
+```
+
+Corepack reads the `packageManager` field in `package.json` (`pnpm@10.33.0`) and activates the correct version automatically when you run any `pnpm` command inside the repository.
+
+<Warning>
+Do not use npm or yarn. HOP's monorepo uses pnpm workspaces, and running `npm install` or `yarn` will create a conflicting lockfile and break the workspace.
+</Warning>
+
+### Rust stable toolchain
+
+Install Rust via [rustup](https://rustup.rs/):
+
+```bash
+rustup toolchain install stable
+rustup default stable
+```
+
+### Platform dependencies
+
+<Tabs>
+  <Tab title="macOS">
+    Install Xcode Command Line Tools. This provides the C/C++ compiler, linker, and system headers that Tauri's Rust dependencies need.
+
+    ```bash
+    xcode-select --install
+    ```
+
+    No additional libraries are required on macOS. Tauri 2 uses the system WebKit WebView that ships with macOS.
+  </Tab>
+  <Tab title="Windows">
+    Tauri 2 requires three components on Windows:
+
+    1. **WebView2** — ships with Windows 11 and Windows 10 (version 1803+) via automatic updates. If it is missing, download the Evergreen Bootstrapper from [developer.microsoft.com/microsoft-edge/webview2](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+    2. **Visual Studio Build Tools** — install from [visualstudio.microsoft.com/visual-cpp-build-tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/). Select the **Desktop development with C++** workload.
+
+    3. **MSVC toolchain for Rust** — after installing Build Tools, set the default Rust host to the MSVC target:
+
+    ```powershell
+    rustup default stable-msvc
+    ```
+
+    <Note>
+    The GNU toolchain (`stable-gnu`) is not supported. HOP uses Tauri plugins that require the MSVC ABI.
+    </Note>
+  </Tab>
+  <Tab title="Linux">
+    Install the system libraries that Tauri 2 and WebKitGTK require. The exact package names vary by distribution.
+
+    **Debian / Ubuntu:**
+
+    ```bash
+    sudo apt update
+    sudo apt install -y \
+      libwebkit2gtk-4.1-dev \
+      build-essential \
+      curl \
+      wget \
+      file \
+      libxdo-dev \
+      libssl-dev \
+      libayatana-appindicator3-dev \
+      librsvg2-dev
+    ```
+
+    **Fedora / RHEL:**
+
+    ```bash
+    sudo dnf install -y \
+      webkit2gtk4.1-devel \
+      openssl-devel \
+      curl \
+      wget \
+      file \
+      libxdo-devel \
+      libappindicator-gtk3-devel \
+      librsvg2-devel
+    ```
+
+    **Arch Linux:**
+
+    ```bash
+    sudo pacman -S --needed \
+      webkit2gtk-4.1 \
+      base-devel \
+      curl \
+      wget \
+      file \
+      openssl \
+      libxdo \
+      libappindicator-gtk3 \
+      librsvg
+    ```
+
+    <Tip>
+    The full, canonical list of Tauri 2 Linux dependencies is maintained in the [Tauri prerequisites guide](https://tauri.app/start/prerequisites/).
+    </Tip>
+  </Tab>
+</Tabs>
+
+## Initial setup
+
+<Steps>
+  <Step title="Clone the repository with submodules">
+    HOP vendors the `rhwp` document engine as a git submodule. Use `--recurse-submodules` so it is initialized in one step.
+
+    ```bash
+    git clone --recurse-submodules https://github.com/golbin/hop.git
+    cd hop
+    ```
+
+    If you already cloned without the flag, initialize the submodule manually:
+
+    ```bash
+    git submodule update --init --recursive
+    ```
+  </Step>
+  <Step title="Install dependencies">
+    Install all workspace dependencies from the lockfile. The `--frozen-lockfile` flag ensures no accidental upgrades.
+
+    ```bash
+    pnpm install --frozen-lockfile
+    ```
+  </Step>
+  <Step title="Build the studio host">
+    The studio host (`apps/studio-host`) must be compiled before Tauri can load it. This step produces the static assets that the Tauri webview serves.
+
+    ```bash
+    pnpm run build:studio
+    ```
+
+    You need to re-run this command whenever you change files inside `apps/studio-host/`.
+  </Step>
+  <Step title="Run in development mode">
+    Start the Tauri development server. This command compiles the Rust backend, opens a native window, and enables hot-reloading for the webview.
+
+    ```bash
+    pnpm --filter hop-desktop dev
+    ```
+
+    The first run takes several minutes while Cargo downloads and compiles dependencies. Subsequent runs are significantly faster.
+  </Step>
+</Steps>
+
+## Debug build
+
+To produce a native application bundle suitable for local testing without a full release build, use the `--debug` flag:
+
+```bash
+pnpm --filter hop-desktop tauri build --debug --bundles app
+```
+
+The resulting bundle is placed in `apps/desktop/src-tauri/target/debug/bundle/`. Debug builds include debug symbols and are not optimized, but are faster to compile than release builds.
+
+<Note>
+Debug builds are not signed or notarized. macOS Gatekeeper will block them unless you right-click and choose **Open**, or disable Gatekeeper for the bundle. This is expected behavior for local development.
+</Note>

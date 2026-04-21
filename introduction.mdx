@@ -1,0 +1,72 @@
+---
+title: "HOP — the open-source HWP/HWPX editor for your desktop"
+description: "Learn what HOP is, which HWP and HWPX features work today, what is still in progress before the public beta, and which platforms are supported."
+---
+
+HOP (Open HWP) is a free, open-source desktop application for opening, editing, saving, and exporting HWP and HWPX documents — the file formats produced by Hangul Word Processor (한글), South Korea's dominant word processor. On macOS and Linux, where Hangul Office has no official release, HOP fills that gap with a native desktop experience. On Windows it provides an open alternative. HOP is built on [Tauri 2](https://v2.tauri.app/) with a Rust document core and a TypeScript editor frontend derived from the [rhwp](https://github.com/edwardkim/rhwp) open-source engine.
+
+## About HWP and HWPX
+
+HWP is a proprietary binary format developed by Hancom Inc. and has been the dominant word-processing format in South Korea for decades — used in schools, government, and business. HWPX is its newer XML-based successor. Because neither format is natively supported by LibreOffice, Microsoft Office, or macOS Pages, users outside Hangul Office have historically had no reliable way to read or edit these documents. HOP changes that.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Open HWP and HWPX files" icon="folder-open">
+    Open documents by double-clicking in Finder, Explorer, or your file manager, by dragging and dropping onto HOP, or via File → Open. `.hwp` and `.hwpx` file associations are registered automatically during installation.
+  </Card>
+  <Card title="Edit documents" icon="pen-line">
+    Korean IME input, undo/redo, cut/copy/paste, text and paragraph formatting, table editing, find, zoom, and page navigation are all supported.
+  </Card>
+  <Card title="Save reliably" icon="floppy-disk">
+    Cmd/Ctrl+S saves back to the original file path using an atomic write — a temporary file is written first and then renamed, so your original is never corrupted even if something goes wrong mid-save.
+  </Card>
+  <Card title="Export to PDF" icon="file-pdf">
+    A pure Rust pipeline converts document pages through SVG to PDF with proper font subsetting and embedding. No dependency on a system print driver or virtual PDF printer.
+  </Card>
+  <Card title="Print" icon="printer">
+    Opens the native OS print dialog through the Tauri webview print path, giving you standard printer options on every platform.
+  </Card>
+  <Card title="Multiple windows" icon="layout-panel-top">
+    Open several documents simultaneously, each in its own independent window, with menu events routed to the correct focused window on all platforms.
+  </Card>
+</CardGroup>
+
+## Current status
+
+HOP is in active development toward its first public beta. The core open–edit–save–export–print workflow is functional and has been verified on macOS, Windows, and Linux.
+
+The following features work today:
+
+- Opening HWP and HWPX documents
+- Saving HWP documents (atomic save, Save As, dirty-state tracking, close confirmation)
+- Exporting to PDF via a native Rust pipeline
+- Printing via the native OS print dialog
+- Drag-and-drop file opening
+- `.hwp` and `.hwpx` file associations
+- Multiple document windows
+
+The following are intentionally incomplete before the public beta:
+
+<Note>
+**HWPX saving is disabled.** You can open HWPX files and read or edit them, but saving back to `.hwpx` is not yet supported. The HWPX serializer is being stabilized. In the meantime, you can use **File → Save As** to save an HWPX document as `.hwp`.
+</Note>
+
+<Note>
+**No autosave or crash recovery yet.** HOP does not currently autosave your work or offer crash-recovery prompts. Save manually with Cmd/Ctrl+S as you work.
+</Note>
+
+Other items still in progress include background file-change detection (HOP checks for external modifications at save time but does not watch continuously), and the Windows build is not yet code-signed (see the [Windows SmartScreen](/troubleshooting/windows-smartscreen) page for the workaround).
+
+## Supported platforms
+
+| Platform | Architecture | Package |
+|---|---|---|
+| macOS | Apple Silicon (arm64) | Signed & notarized DMG |
+| macOS | Intel (x64) | Signed & notarized DMG |
+| Windows | x64 | MSI installer |
+| Linux | x64 | AppImage |
+
+## Ready to install?
+
+Head to [Installation](/installation) to download HOP for your platform and get it running in a few minutes.

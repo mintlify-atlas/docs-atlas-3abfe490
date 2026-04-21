@@ -1,0 +1,78 @@
+---
+title: "macOS code signing and notarization guide for HOP apps"
+description: "How to configure Apple Developer ID signing and App Store Connect notarization so HOP passes macOS Gatekeeper for public distribution."
+---
+
+macOS Gatekeeper blocks applications that are not code-signed with a valid Apple certificate. For distribution outside the Mac App Store, you also need notarization — Apple scans the app binary and attaches a ticket that Gatekeeper checks at first launch. Without both signing and notarization, users on macOS 15 and later will see a dialog saying the app cannot be opened because it is from an unidentified developer. The HOP release workflow enforces this: **macOS release builds fail if any required signing or notarization credential is missing.**
+
+## Certificate type
+
+Use a **Developer ID Application** certificate, not a Mac App Store certificate. Developer ID is the correct certificate type for direct-download distribution outside the App Store. Obtain it from the [Apple Developer portal](https://developer.apple.com) with a paid Apple Developer Program membership.
+
+Once issued, export the certificate and its private key together as a `.p12` file from Keychain Access, setting a strong export password that you will store as a GitHub secret.
+
+## Notarization method
+
+Tauri supports two notarization approaches. The recommended approach for CI is the **App Store Connect API key** method, which uses short-lived API tokens instead of your Apple ID password. The API key method requires three secrets and is the path documented here.
+
+Tauri also supports Apple ID-based notarization (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`). That approach works but ties notarization to a personal account password rather than a machine-scoped API credential.
+
+## Required secrets
+
+Add the following secrets to your GitHub repository under **Settings → Secrets and variables → Actions**.
+
+| Secret | Required | Purpose |
+| --- | --- | --- |
+| `APPLE_CERTIFICATE` | Yes | Base64-encoded `.p12` certificate |
+| `APPLE_CERTIFICATE_PASSWORD` | Yes | Password used when exporting the `.p12` |
+| `KEYCHAIN_PASSWORD` | Recommended | Password for the temporary CI keychain; auto-generated if omitted |
+| `APPLE_SIGNING_IDENTITY` | Optional | Exact signing identity string; first matching identity is used if omitted |
+| `APPLE_API_KEY` | Yes (API method) | App Store Connect API key ID |
+| `APPLE_API_ISSUER` | Yes (API method) | App Store Connect issuer ID |
+| `APPLE_API_KEY_P8_BASE64` | Yes (API method) | Base64-encoded `.p8` private key |
+
+If you use all three API key secrets (`APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8_BASE64`), the workflow notarizes using the App Store Connect API. If any one of the three is absent, the macOS release build fails.
+
+## Encoding the certificate
+
+Export your **Developer ID Application** certificate and private key from Keychain Access as a `.p12` file, then encode it for storage as a GitHub secret:
+
+```bash
+openssl base64 -A -in /path/to/developer-id-application.p12 -out certificate-base64.txt
+```
+
+Copy the contents of `certificate-base64.txt` into the `APPLE_CERTIFICATE` secret. Store the export password in `APPLE_CERTIFICATE_PASSWORD`.
+
+## Encoding the App Store Connect API key
+
+Create an API key in [App Store Connect](https://appstoreconnect.apple.com) under **Users and Access → Integrations → App Store Connect API**. Download the `.p8` private key file (it can only be downloaded once), then encode it:
+
+```bash
+openssl base64 -A -in /path/to/AuthKey_XXXXXXXXXX.p8 -out appstore-api-key-base64.txt
+```
+
+Copy the result into `APPLE_API_KEY_P8_BASE64`. Set `APPLE_API_KEY` to the key ID (the `XXXXXXXXXX` part of the filename) and `APPLE_API_ISSUER` to the issuer UUID shown in the App Store Connect interface.
+
+## Build failure conditions
+
+The workflow enforces signing at build time. A macOS release build fails if any of the following are missing:
+
+- `APPLE_CERTIFICATE` is not set.
+- `APPLE_CERTIFICATE_PASSWORD` is not set.
+- Neither a complete App Store Connect API key set (`APPLE_API_KEY` + `APPLE_API_ISSUER` + `APPLE_API_KEY_P8_BASE64`) nor a complete Apple ID set (`APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID`) is present.
+
+This prevents unsigned macOS installers from being accidentally published.
+
+<Warning>
+Never store Apple credentials in `.env` files or source code. Use GitHub repository secrets or environment secrets only. Committing credentials — even temporarily — may expose them in the repository history.
+</Warning>
+
+## Smoke builds and local testing
+
+Unsigned macOS builds are suitable for internal testing only. Run the workflow with `create_release` turned off and macOS enabled to get a signed build without creating a public release. You can also build a debug bundle locally without signing:
+
+```bash
+pnpm --filter hop-desktop tauri build --debug --bundles app
+```
+
+Debug builds do not require signing credentials and skip the notarization step.

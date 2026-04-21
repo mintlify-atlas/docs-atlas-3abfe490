@@ -1,0 +1,78 @@
+---
+title: "Editing Documents in HOP — Text, Tables, and More"
+description: "Edit HWP and HWPX documents in HOP: Korean IME input, undo/redo, cut/copy/paste, text formatting, table editing, find, zoom, and page navigation."
+---
+
+HOP provides a full editing environment for HWP and HWPX documents, with support for Korean IME input, standard clipboard operations, text and paragraph formatting, table editing, search, zoom, and page navigation. The title bar reflects the document's save state at all times so you always know whether you have unsaved changes.
+
+## Keyboard shortcuts
+
+<Tabs>
+  <Tab title="macOS">
+    | Action | Shortcut |
+    |--------|----------|
+    | Undo | `Cmd+Z` |
+    | Redo | `Cmd+Shift+Z` |
+    | Cut | `Cmd+X` |
+    | Copy | `Cmd+C` |
+    | Paste | `Cmd+V` |
+    | Find | `Cmd+F` |
+    | Zoom in | `Cmd++` |
+    | Zoom out | `Cmd+-` |
+  </Tab>
+  <Tab title="Windows / Linux">
+    | Action | Shortcut |
+    |--------|----------|
+    | Undo | `Ctrl+Z` |
+    | Redo | `Ctrl+Shift+Z` |
+    | Cut | `Ctrl+X` |
+    | Copy | `Ctrl+C` |
+    | Paste | `Ctrl+V` |
+    | Find | `Ctrl+F` |
+    | Zoom in | `Ctrl++` |
+    | Zoom out | `Ctrl+-` |
+  </Tab>
+</Tabs>
+
+## Editing capabilities
+
+<CardGroup cols={2}>
+  <Card title="Korean IME input" icon="keyboard">
+    HOP supports Korean IME composition on all three platforms. Characters are committed to the document when the IME confirms the composition.
+  </Card>
+  <Card title="Undo and redo" icon="arrow-rotate-left">
+    Every edit is tracked in a per-document history stack. Undo and redo work independently for each open document window.
+  </Card>
+  <Card title="Cut, copy, and paste" icon="scissors">
+    Standard clipboard operations work with both keyboard shortcuts and the **Edit** menu.
+  </Card>
+  <Card title="Text and paragraph formatting" icon="text">
+    Apply character formatting (bold, italic, font, size, color) and paragraph formatting (alignment, indent, line spacing) using the toolbar or menus.
+  </Card>
+  <Card title="Table editing" icon="table">
+    Add rows and columns, delete rows and columns, and edit cell content inside existing tables.
+  </Card>
+  <Card title="Find" icon="magnifying-glass">
+    Open the find bar with the keyboard shortcut to search for text anywhere in the document.
+  </Card>
+  <Card title="Zoom" icon="magnifying-glass-plus">
+    Zoom in and out to adjust how the document is displayed. Zoom affects the view only and does not change the document.
+  </Card>
+  <Card title="Page navigation" icon="file-lines">
+    Jump to any page using the page navigation controls at the bottom of the window.
+  </Card>
+</CardGroup>
+
+## Dirty state and the title bar
+
+When you make changes that have not been saved, HOP marks the document as "dirty" and reflects this in the window title bar — typically by adding a dot or asterisk before the file name, following your operating system's convention. The indicator is cleared as soon as you save.
+
+If you try to close a window that has unsaved changes, HOP asks whether you want to save, discard, or cancel. See [Saving files](/guides/saving-files) for details on the save flow.
+
+## Object preservation
+
+HOP does not yet provide full editing UI for every HWP object type. Objects that HOP cannot edit are kept in a preservation area inside the document session. If you save the file, those objects are written back to disk as faithfully as possible so that no data is lost silently.
+
+<Note>
+  If an edit would make it impossible to preserve an object accurately, HOP will warn you before the save completes.
+</Note>
